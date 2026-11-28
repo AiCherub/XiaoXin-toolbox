@@ -12,6 +12,7 @@ macOS Tahoe through OpenCore.
 | Keyboard backlight Off/Low/High(/Auto) | Keyboard → Backlight |
 | F1 / F4 mute keys and their lights follow macOS (F4 = mic mute) | Lenovo Hotkeys |
 | Battery Saving / Intelligent Cooling / Extreme Performance | Power → Intelligent Cooling (Fn+Q) |
+| Speaker tuning with Dynamic / Movie / Music / Game / Voice modes | Audio → Dolby Atmos |
 | Battery charge, health, cycles, temperature, watts | Battery → Details |
 
 Plus a **Drivers** window (menu → *Drivers…*) that checks and installs the two companion
@@ -95,6 +96,24 @@ so no `iasl` is needed; it assumes the keyboard is `\_SB.PC00.LPCB.PS2K`.)
 The keyboard controller toggles each key light by itself on every press, so the app sets both
 lights from macOS's real mute state through `WMIU.WMSK` (kext 1.1.0+) and re-sends them after
 presses and every 2 s. `tbctl led speaker|mic on|off` sets a light by hand.
+
+### Speaker tuning (Dolby replacement)
+
+On Windows the speakers go through Dolby's audio driver, using a tuning file Lenovo made
+for this laptop. Its data (20-band speaker EQ, +4/+6 dB loudness boost, bass protection,
+per-mode settings) is extracted in `docs/data/dolby-tuning-17AA38AB.json`, and the app
+rebuilds it: menu → **Sound** → *Speaker tuning*, then pick a mode.
+
+- Needs macOS 14.2 or newer. The first time, macOS asks to allow **System Audio Recording**
+  for ThinkBook Toolbox. Allow it. The audio is processed on the fly and never recorded or saved.
+  If you denied it, sound goes silent while tuning is on: turn tuning off, then allow the app in
+  System Settings → Privacy & Security → Screen & System Audio Recording.
+- Only runs on the built-in output, and pauses when headphones are plugged in or another
+  output (Bluetooth, HDMI, USB) is selected. The status line under the modes says which.
+- Nothing is installed in macOS. It works through a Core Audio process tap, and quitting the app
+  returns audio to normal straight away.
+- Not reproduced: Dolby's Atmos virtualizer. The volume leveler and dialog enhancer are
+  simple stand-ins, not Dolby's algorithms.
 
 ## CLI
 

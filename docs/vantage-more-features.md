@@ -63,6 +63,11 @@ What a macOS version could reproduce:
 | Dialog enhancer | Approximately (a mid-band boost on the centre/mid signal) |
 | Atmos virtualizer / surround | No. Proprietary |
 
+**Status: implemented in 1.3.0** as the app's *Speaker tuning*. It uses a Core Audio
+process tap (macOS 14.2+) instead of a virtual driver: DSP in
+`app/Sources/CSpeakerDSP/speaker_dsp.c`, offline checks in `app/Tests/dsp_test.c`. The
+original idea is below.
+
 How to build it: macOS has no system-wide audio-effect hook, so the usual method (used by
 eqMac and others) is a **virtual output device** (an `AudioServerPlugIn` driver). Apps play
 into "ThinkBook Speakers", the toolbox applies the DSP and sends the result to the real
