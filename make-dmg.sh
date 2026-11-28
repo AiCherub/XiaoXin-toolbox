@@ -18,6 +18,7 @@ mkdir -p "$ROOT/OpenCore kext" "$ROOT/Command line"
 cp -R "$APP" "$ROOT/"
 ln -s /Applications "$ROOT/Applications"
 cp -R dist/ThinkBookVPC.kext "$ROOT/OpenCore kext/"
+cp acpi/SSDT-PS2K-MicMute.aml "$ROOT/OpenCore kext/"
 cp dist/tbctl "$ROOT/Command line/"
 
 cat > "$ROOT/Command line/Install tbctl.command" <<'SH'
@@ -42,6 +43,9 @@ For the ThinkBook 16p G4 IRH (21J8) running macOS through OpenCore.
        PlistPath      Contents/Info.plist
        Arch           x86_64
        Enabled        true
+   - Optional, for the F4 mic-mute key: copy "OpenCore kext/SSDT-PS2K-MicMute.aml"
+     to EFI/OC/ACPI/ and add it under ACPI > Add (Path SSDT-PS2K-MicMute.aml,
+     Enabled true). It turns F4 into F20, which the app uses as mic mute.
    - Tip: test on a USB EFI first. Reboot.
 
 2. APP
@@ -50,6 +54,8 @@ For the ThinkBook 16p G4 IRH (21J8) running macOS through OpenCore.
        xattr -dr com.apple.quarantine "/Applications/ThinkBookToolbox.app"
 
 3. AUDIO DRIVERS (optional)
+   - Mute keys: F1 mutes the speakers, F4 the mic (with the SSDT above), and both
+     key lights follow macOS. Turn it off under Keyboard > Mute keys & lights.
    - Open the menu bar icon > Drivers... to check and install the companion
      speaker and internal-microphone drivers for this laptop.
 

@@ -10,6 +10,7 @@ macOS Tahoe through OpenCore.
 | Always-on USB charging | Power → Always On USB |
 | Fn lock | Keyboard → Fn Lock |
 | Keyboard backlight Off/Low/High(/Auto) | Keyboard → Backlight |
+| F1 / F4 mute keys and their lights follow macOS (F4 = mic mute) | Lenovo Hotkeys |
 | Battery Saving / Intelligent Cooling / Extreme Performance | Power → Intelligent Cooling (Fn+Q) |
 | Battery charge, health, cycles, temperature, watts | Battery → Details |
 
@@ -83,6 +84,18 @@ runner and uploads `dist/` as an artifact.
 
 Your macOS user must be an administrator; the kext refuses other users.
 
+### Mute keys (optional SSDT)
+
+On this laptop F1 sends the normal PS/2 mute key, but F4 (mic mute) sends `e057`, which
+VoodooPS2 passes on as a key that doesn't exist. `acpi/SSDT-PS2K-MicMute.aml` adds a VoodooPS2
+`RMCF` remap `e057 → F20`; the app catches F20 and toggles the microphone mute. Copy it to
+`EFI/OC/ACPI/` and add it under `ACPI → Add`. (It is built by `acpi/make-ssdt-ps2k-micmute.py`,
+so no `iasl` is needed; it assumes the keyboard is `\_SB.PC00.LPCB.PS2K`.)
+
+The keyboard controller toggles each key light by itself on every press, so the app sets both
+lights from macOS's real mute state through `WMIU.WMSK` (kext 1.1.0+) and re-sends them after
+presses and every 2 s. `tbctl led speaker|mic on|off` sets a light by hand.
+
 ## CLI
 
 ```text
@@ -94,6 +107,7 @@ tbctl fnlock on|off
 tbctl kbd off|low|high|auto
 tbctl perf saving|cooling|extreme
 tbctl raw GBMD                 # raw getter, for debugging
+tbctl led speaker|mic on|off   # mute-key lights
 tbctl drivers                  # speaker + microphone driver status
 tbctl speakers-plan <config>   # dry run of the speaker config merge
 tbctl speakers-install <EFI> [SimpleHDA.kext]
