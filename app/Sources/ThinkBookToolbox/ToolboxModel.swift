@@ -17,9 +17,15 @@ final class ToolboxModel: ObservableObject {
 
     private var device: ThinkBook?
     private var timer: Timer?
+    private var muteSync: MuteSync?
+    @Published private(set) var muteLightsAvailable = false
+    @Published var syncMuteKeys: Bool {
+        didSet { UserDefaults.standard.set(syncMuteKeys, forKey: "syncMuteKeys"); updateMuteSync() }
+    }
 
     init() {
         reapplyPerformanceAtLaunch = UserDefaults.standard.bool(forKey: "reapplyPerformance")
+        syncMuteKeys = UserDefaults.standard.object(forKey: "syncMuteKeys") as? Bool ?? true
         connect()
         if reapplyPerformanceAtLaunch,
            let raw = UserDefaults.standard.string(forKey: "performanceMode"),
@@ -38,6 +44,7 @@ final class ToolboxModel: ObservableObject {
         do {
             device = try ThinkBook()
             driverError = nil
+            updateMuteSync()
         } catch {
             device = nil
             driverError = "\(error)"
@@ -70,6 +77,17 @@ final class ToolboxModel: ObservableObject {
     func setPerformance(_ mode: PerformanceMode) {
         UserDefaults.standard.set(mode.rawValue, forKey: "performanceMode")
         run { try $0.setPerformanceMode(mode) }
+    }
+
+    /// Mute keys (F1/F4) and their lights follow macOS's speaker and microphone mute.
+    private func updateMuteSync() {
+        muteSync?.stop(); muteSync = nil
+        guard let d = device else { muteLightsAvailable = false; return }
+        let sync = MuteSync(vpc: d.vpc)
+        muteLightsAvailable = sync.available
+        guard syncMuteKeys, sync.available else { return }
+        sync.start()
+        muteSync = sync
     }
 
     func setLaunchAtLogin(_ on: Bool) {

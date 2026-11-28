@@ -153,6 +153,10 @@ struct ToolboxView: View {
     private var keyboardSection: some View {
         card {
             toggle("Fn lock", "Use F1–F12 without holding Fn", model.state.fnLock, model.setFnLock)
+            if model.muteLightsAvailable {
+                toggle("Mute keys & lights", "F1/F4 mute speakers/mic; their lights follow macOS",
+                       model.syncMuteKeys, { model.syncMuteKeys = $0 })
+            }
             if let level = model.state.keyboardBacklight, !model.state.keyboardBacklightLevels.isEmpty {
                 Picker("Backlight", selection: Binding(get: { level }, set: model.setBacklight)) {
                     ForEach(model.state.keyboardBacklightLevels) { Text($0.title).tag($0) }

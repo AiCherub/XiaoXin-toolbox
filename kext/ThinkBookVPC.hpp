@@ -8,6 +8,7 @@
 #include <IOKit/IOUserClient.h>
 #include <IOKit/IOLib.h>
 #include <IOKit/acpi/IOACPIPlatformDevice.h>
+#include <IOKit/acpi/IOACPITypes.h>
 #include <sys/kauth.h>
 
 // Must match ThinkBookKit/VPC.swift
@@ -18,6 +19,7 @@ enum TBVPCMethod : uint32_t {
     kTBMethodSALS = 3,   // set hotkey/always-on state  (arg)
     kTBMethodDYTC = 4,   // dynamic thermal control     (arg)
     kTBMethodKBLC = 5,   // keyboard backlight control  (arg)
+    kTBMethodWMSK = 6,   // WMIU.WMSK(0, 2, arg): mute LEDs (1/2 mic on/off, 4/5 speaker on/off)
     kTBMethodCount
 };
 
@@ -39,8 +41,29 @@ public:
 
 private:
     IOACPIPlatformDevice *vpc = nullptr;
+    IOACPIPlatformDevice *wmiu = nullptr;   // \_SB.WMIU, for WMSK (found lazily)
     IOLock *lock = nullptr;
+    IOACPIPlatformDevice *findWMIU();
     void publishState();
+};
+
+// Message sent to user-space interest clients of local_thinkbook_WMIU on each Lenovo
+// special-key event (WMIU Notify 0xD0). The argument is the key code from _WED(0xD0).
+#define kTBMessageSpecialKey iokit_vendor_specific_msg(0x54)
+
+// Attaches to the Lenovo "Super Hotkey" WMI device (\_SB.WMIU, PNP0C14, _UID "LSK20").
+class local_thinkbook_WMIU : public IOService {
+    OSDeclareDefaultStructors(local_thinkbook_WMIU)
+
+public:
+    IOService *probe(IOService *provider, SInt32 *score) override;
+    bool start(IOService *provider) override;
+    void stop(IOService *provider) override;
+    IOReturn message(UInt32 type, IOService *provider, void *argument) override;
+
+private:
+    IOACPIPlatformDevice *wmi = nullptr;
+    uint32_t eventCount = 0;
 };
 
 class local_thinkbook_VPCUserClient : public IOUserClient {

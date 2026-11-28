@@ -3,8 +3,13 @@
 #define LOG(fmt, ...) IOLog("ThinkBookVPC: " fmt "\n", ##__VA_ARGS__)
 
 static const char *kMethodNames[kTBMethodCount] = {
-    "GBMD", "SBMC", "HALS", "SALS", "DYTC", "KBLC",
+    "GBMD", "SBMC", "HALS", "SALS", "DYTC", "KBLC", "WMSK",
 };
+
+static bool isLenovoUtilityWMI(IOService *dev) {
+    OSString *uid = OSDynamicCast(OSString, dev->getProperty("_UID"));
+    return uid && uid->isEqualTo("LSK20");
+}
 
 // ---------------------------------------------------------------------------
 // Argument whitelist. Anything not listed here is refused with kIOReturnBadArgument.
@@ -52,6 +57,10 @@ static bool argumentAllowed(uint32_t method, uint32_t arg) {
         if (cmd == 3) return level <= 3;           // set level (0 off .. 3 auto)
         return false;
     }
+
+    case kTBMethodWMSK:
+        // Lenovo LUD "set feature": mic-mute LED on/off (1/2), speaker-mute LED on/off (4/5)
+        return arg == 0x01 || arg == 0x02 || arg == 0x04 || arg == 0x05;
     }
     return false;
 }
@@ -89,6 +98,7 @@ bool local_thinkbook_VPC::start(IOService *provider) {
 }
 
 void local_thinkbook_VPC::stop(IOService *provider) {
+    OSSafeReleaseNULL(wmiu);
     if (lock) {
         IOLockFree(lock);
         lock = nullptr;
@@ -97,8 +107,28 @@ void local_thinkbook_VPC::stop(IOService *provider) {
     IOService::stop(provider);
 }
 
+IOACPIPlatformDevice *local_thinkbook_VPC::findWMIU() {
+    if (wmiu) return wmiu;
+    OSDictionary *match = IOService::nameMatching("WMIU");
+    if (!match) return nullptr;
+    OSIterator *it = IOService::getMatchingServices(match);
+    match->release();
+    if (!it) return nullptr;
+    while (OSObject *o = it->getNextObject()) {
+        IOACPIPlatformDevice *d = OSDynamicCast(IOACPIPlatformDevice, o);
+        if (d && isLenovoUtilityWMI(d) && d->validateObject("WMSK") == kIOReturnSuccess) {
+            d->retain();
+            wmiu = d;
+            break;
+        }
+    }
+    it->release();
+    return wmiu;
+}
+
 bool local_thinkbook_VPC::hasMethod(uint32_t method) {
     if (method >= kTBMethodCount || !vpc) return false;
+    if (method == kTBMethodWMSK) return findWMIU() != nullptr;
     return vpc->validateObject(kMethodNames[method]) == kIOReturnSuccess;
 }
 
@@ -115,7 +145,19 @@ IOReturn local_thinkbook_VPC::evaluate(uint32_t method, uint32_t arg, uint32_t *
     UInt32 out = 0;
 
     IOLockLock(lock);
-    if (takesArg) {
+    if (method == kTBMethodWMSK) {
+        // WMI method call: WMSK(instance 0, method id 2 = set feature, data = arg)
+        OSNumber *a0 = OSNumber::withNumber(0ULL, 32), *a1 = OSNumber::withNumber(2ULL, 32),
+                 *a2 = OSNumber::withNumber(arg, 32);
+        if (!a0 || !a1 || !a2) {
+            OSSafeReleaseNULL(a0); OSSafeReleaseNULL(a1); OSSafeReleaseNULL(a2);
+            IOLockUnlock(lock);
+            return kIOReturnNoMemory;
+        }
+        OSObject *params[3] = {a0, a1, a2};
+        ret = wmiu->evaluateInteger("WMSK", &out, params, 3);
+        a0->release(); a1->release(); a2->release();
+    } else if (takesArg) {
         OSNumber *num = OSNumber::withNumber(arg, 32);
         if (!num) {
             IOLockUnlock(lock);
@@ -134,7 +176,7 @@ IOReturn local_thinkbook_VPC::evaluate(uint32_t method, uint32_t arg, uint32_t *
         return ret;
     }
     *result = out;
-    if (takesArg && method != kTBMethodDYTC && method != kTBMethodKBLC) publishState();
+    if (takesArg && method != kTBMethodDYTC && method != kTBMethodKBLC && method != kTBMethodWMSK) publishState();
     return kIOReturnSuccess;
 }
 
@@ -146,6 +188,61 @@ void local_thinkbook_VPC::publishState() {
         setProperty("GBMD", v, 32);
     if (hasMethod(kTBMethodHALS) && vpc->evaluateInteger("HALS", &v) == kIOReturnSuccess)
         setProperty("HALS", v, 32);
+}
+
+// ===========================================================================
+// local_thinkbook_WMIU — Lenovo special keys (speaker mute, mic mute, …)
+// ===========================================================================
+OSDefineMetaClassAndStructors(local_thinkbook_WMIU, IOService)
+
+IOService *local_thinkbook_WMIU::probe(IOService *provider, SInt32 *score) {
+    IOACPIPlatformDevice *d = OSDynamicCast(IOACPIPlatformDevice, provider);
+    if (!d || !isLenovoUtilityWMI(d)) return nullptr;
+    if (d->validateObject("_WED") != kIOReturnSuccess) return nullptr;
+    return IOService::probe(provider, score);
+}
+
+bool local_thinkbook_WMIU::start(IOService *provider) {
+    if (!IOService::start(provider)) return false;
+    wmi = OSDynamicCast(IOACPIPlatformDevice, provider);
+    if (!wmi) return false;
+    wmi->retain();
+    setProperty("SpecialKeyEvents", 0ULL, 32);
+    registerService();
+    LOG("special keys: attached to %s", provider->getName());
+    return true;
+}
+
+void local_thinkbook_WMIU::stop(IOService *provider) {
+    OSSafeReleaseNULL(wmi);
+    IOService::stop(provider);
+}
+
+IOReturn local_thinkbook_WMIU::message(UInt32 type, IOService *provider, void *argument) {
+    if (type != kIOACPIMessageDeviceNotification || !argument || !wmi)
+        return IOService::message(type, provider, argument);
+    UInt32 event = *(UInt32 *)argument;
+    if (event != 0xD0) {
+        LOG("special keys: ignored notify 0x%x", event);
+        return kIOReturnSuccess;
+    }
+    // _WED(0xD0) returns the key code the EC stored for this press.
+    OSNumber *arg = OSNumber::withNumber(0xD0ULL, 32);
+    if (!arg) return kIOReturnNoMemory;
+    OSObject *params[1] = {arg};
+    UInt32 code = 0;
+    IOReturn r = wmi->evaluateInteger("_WED", &code, params, 1);
+    arg->release();
+    if (r != kIOReturnSuccess) {
+        LOG("special keys: _WED failed 0x%x", r);
+        return kIOReturnSuccess;
+    }
+    eventCount++;
+    setProperty("SpecialKeyEvents", eventCount, 32);
+    setProperty("LastSpecialKey", code, 32);
+    LOG("special key 0x%x", code);
+    messageClients(kTBMessageSpecialKey, (void *)(uintptr_t)code);
+    return kIOReturnSuccess;
 }
 
 // ===========================================================================

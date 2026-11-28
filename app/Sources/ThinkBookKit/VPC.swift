@@ -3,7 +3,7 @@ import IOKit
 
 /// Raw access to ThinkBookVPC.kext. Values must match kext/ThinkBookVPC.hpp.
 public enum VPCMethod: UInt32, CaseIterable, Sendable {
-    case GBMD = 0, SBMC = 1, HALS = 2, SALS = 3, DYTC = 4, KBLC = 5
+    case GBMD = 0, SBMC = 1, HALS = 2, SALS = 3, DYTC = 4, KBLC = 5, WMSK = 6
 
     public var name: String { String(describing: self) }
 }

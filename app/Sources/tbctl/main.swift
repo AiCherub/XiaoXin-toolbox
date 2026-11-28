@@ -12,6 +12,8 @@ tbctl — ThinkBook toolbox command line
   tbctl kbd off|low|high|auto
   tbctl perf saving|cooling|extreme
   tbctl raw GBMD|HALS|DYTC|KBLC|SBMC|SALS [hex-arg]   (driver whitelist still applies)
+  tbctl keys                                    print Lenovo special-key codes as you press them (Ctrl-C to stop)
+  tbctl led speaker|mic on|off                  set a mute-key light
   tbctl drivers                                 speaker + microphone driver status, EFI partitions
   tbctl speakers-plan <config.plist> [out.plist] dry run of the speaker config merge
   tbctl speakers-install <mounted-EFI> [SimpleHDA.kext]   install the speaker drivers (asks for your password)
@@ -119,6 +121,16 @@ do {
                                               "balanced": .intelligentCooling, "extreme": .extremePerformance]
         guard let a = args.dropFirst().first, let mode = map[a] else { fail(usage) }
         try tb.setPerformanceMode(mode)
+    case "keys":
+        guard let listener = SpecialKeyListener(handler: { code in
+            print(String(format: "special key 0x%02X", code)); fflush(stdout)
+        }) else { fail("local_thinkbook_WMIU is not loaded (ThinkBookVPC 1.1 or newer is needed).") }
+        print("Press the mute keys… (Ctrl-C to stop)"); fflush(stdout)
+        withExtendedLifetime(listener) { dispatchMain() }
+    case "led":
+        guard args.count == 3, ["speaker", "mic"].contains(args[1]) else { fail(usage) }
+        let on = onOff(args[2])
+        try tb.vpc.call(.WMSK, args[1] == "mic" ? (on ? 0x01 : 0x02) : (on ? 0x04 : 0x05))
     case "raw":
         guard args.count >= 2, let m = VPCMethod.allCases.first(where: { $0.name == args[1].uppercased() }) else { fail(usage) }
         let arg = args.count > 2 ? UInt32(args[2].replacingOccurrences(of: "0x", with: ""), radix: 16) ?? 0 : 0
