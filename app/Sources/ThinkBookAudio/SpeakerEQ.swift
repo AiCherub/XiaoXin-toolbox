@@ -195,10 +195,10 @@ final class TapSession {
 
         // 1. Tap every process except this one, muting their direct output while tapped.
         let me = CA.processObject(pid: getpid())
-        let desc = CATapDescription(stereoGlobalTapButExcludeProcesses: me.map { [NSNumber(value: $0)] } ?? [])
+        let desc = CATapDescription(stereoGlobalTapButExcludeProcesses: me.map { [$0] } ?? [])
         desc.name = "ThinkBook Speaker Tuning"
         desc.isPrivate = true
-        desc.muteBehavior = .mutedWhenTapped
+        desc.muteBehavior = CATapMuteBehavior.mutedWhenTapped
         var tap = AudioObjectID(kAudioObjectUnknown)
         var err = AudioHardwareCreateProcessTap(desc, &tap)
         guard err == noErr else { throw Failure("creating the audio tap failed", err) }
