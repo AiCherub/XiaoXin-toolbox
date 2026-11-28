@@ -13,7 +13,13 @@ let package = Package(
             name: "ThinkBookKit",
             linkerSettings: [.linkedFramework("IOKit")]
         ),
-        .executableTarget(name: "ThinkBookToolbox", dependencies: ["ThinkBookKit"]),
+        .target(name: "CSpeakerDSP"),
+        .target(
+            name: "ThinkBookAudio",
+            dependencies: ["CSpeakerDSP"],
+            linkerSettings: [.linkedFramework("CoreAudio")]
+        ),
+        .executableTarget(name: "ThinkBookToolbox", dependencies: ["ThinkBookKit", "ThinkBookAudio"]),
         .executableTarget(name: "tbctl", dependencies: ["ThinkBookKit"]),
     ]
 )

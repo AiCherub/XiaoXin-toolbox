@@ -9,6 +9,10 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
+      - name: Test speaker DSP
+        run: |
+          cc -O2 -Wall -I app/Sources/CSpeakerDSP/include app/Sources/CSpeakerDSP/speaker_dsp.c app/Tests/dsp_test.c -lm -o /tmp/dsp_test
+          /tmp/dsp_test
       - name: Build
         run: bash build.sh && bash make-dmg.sh
       - uses: actions/upload-artifact@v4

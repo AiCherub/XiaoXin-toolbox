@@ -1,0 +1,280 @@
+#include "speaker_dsp.h"
+
+#include <math.h>
+#include <stdatomic.h>
+#include <stdlib.h>
+#include <string.h>
+#if defined(__SSE__)
+#include <xmmintrin.h>
+#endif
+
+typedef struct { double b0, b1, b2, a1, a2; } biquad;   // normalised, a0 = 1
+typedef struct { double z1, z2; } bq_state;
+
+// Everything the audio thread needs, computed off the audio thread.
+typedef struct {
+    int    bypass;
+    int    nbands;
+    biquad eq[2][TB_DSP_BANDS];
+    biquad dialog;          // peaking filter on the mid signal
+    int    dialog_on;
+    biquad bass_lp;         // 2nd-order Butterworth low-pass for bass protection
+    double bass_limit;      // linear
+    double boost;           // linear
+    double ceiling;         // linear
+    double leveler_k;       // 0 = off
+    double leveler_max_db;
+} coeffs;
+
+struct tb_dsp {
+    double fs;
+    coeffs active;                  // audio thread only
+    coeffs pending;                 // written by tb_dsp_set_params
+    _Atomic unsigned seq;           // seqlock around `pending` (odd while writing)
+    _Atomic int has_pending;
+
+    bq_state eq_s[2][TB_DSP_BANDS];
+    bq_state dialog_s;
+    bq_state bass_s[2];
+    double bass_env, bass_gain;
+    double lev_rms, lev_gain_db;
+    double lim_gain;
+
+    double att_bass, rel_bass, rel_lim, lev_att, lev_rel, lev_smooth;
+};
+
+static const double kPi = 3.14159265358979323846;
+
+static biquad peaking(double fs, double f, double q, double gain_db) {
+    double A = pow(10.0, gain_db / 40.0);
+    double w0 = 2.0 * kPi * f / fs;
+    double alpha = sin(w0) / (2.0 * q);
+    double c = cos(w0);
+    double a0 = 1.0 + alpha / A;
+    biquad b = {
+        (1.0 + alpha * A) / a0, (-2.0 * c) / a0, (1.0 - alpha * A) / a0,
+        (-2.0 * c) / a0, (1.0 - alpha / A) / a0,
+    };
+    return b;
+}
+
+static biquad lowpass(double fs, double f, double q) {
+    double w0 = 2.0 * kPi * f / fs;
+    double alpha = sin(w0) / (2.0 * q);
+    double c = cos(w0);
+    double a0 = 1.0 + alpha;
+    biquad b = {
+        ((1.0 - c) / 2.0) / a0, (1.0 - c) / a0, ((1.0 - c) / 2.0) / a0,
+        (-2.0 * c) / a0, (1.0 - alpha) / a0,
+    };
+    return b;
+}
+
+static double biquad_mag_db(const biquad *b, double fs, double hz) {
+    double w = 2.0 * kPi * hz / fs;
+    double cr1 = cos(w), ci1 = -sin(w), cr2 = cos(2 * w), ci2 = -sin(2 * w);
+    double nr = b->b0 + b->b1 * cr1 + b->b2 * cr2, ni = b->b1 * ci1 + b->b2 * ci2;
+    double dr = 1.0 + b->a1 * cr1 + b->a2 * cr2, di = b->a1 * ci1 + b->a2 * ci2;
+    double num = nr * nr + ni * ni, den = dr * dr + di * di;
+    return 10.0 * log10((num + 1e-30) / (den + 1e-30));
+}
+
+static inline double run(const biquad *b, bq_state *s, double x) {
+    double y = b->b0 * x + s->z1;          // transposed direct form II
+    s->z1 = b->b1 * x - b->a1 * y + s->z2;
+    s->z2 = b->b2 * x - b->a2 * y;
+    return y;
+}
+
+static double tc(double fs, double ms) { return 1.0 - exp(-1.0 / (fs * ms / 1000.0)); }
+
+// Builds the EQ cascade so its response at each band centre matches the target gains.
+// Neighbouring peaking filters overlap, so the gains are refined a few times.
+static void design_eq(double fs, const tb_dsp_params *p, int ch, biquad *out, int *nbands) {
+    int n = 0;
+    double f[TB_DSP_BANDS], target[TB_DSP_BANDS], q[TB_DSP_BANDS], g[TB_DSP_BANDS];
+    for (int i = 0; i < TB_DSP_BANDS; i++) {
+        double hz = p->band_hz[i];
+        if (hz <= 10.0 || hz >= 0.45 * fs) continue;     // skip bands too close to Nyquist
+        f[n] = hz; target[n] = p->eq_db[ch][i]; n++;
+    }
+    if (n < 2) {                                          // nothing sensible to design
+        for (int i = 0; i < n; i++) out[i] = peaking(fs, f[i], 1.4, target[i]);
+        *nbands = n;
+        return;
+    }
+    for (int i = 0; i < n; i++) {
+        double lo = i > 0 ? f[i - 1] : f[i] / (f[i + 1] / f[i]);
+        double hi = i < n - 1 ? f[i + 1] : f[i] * (f[i] / f[i - 1]);
+        double bw = log2(hi / lo) / 2.0;                  // octaves, from the neighbours
+        if (bw < 0.2) bw = 0.2;
+        double r = pow(2.0, bw);
+        q[i] = sqrt(r) / (r - 1.0);
+        g[i] = target[i];
+    }
+    for (int iter = 0; iter < 8; iter++) {
+        for (int i = 0; i < n; i++) out[i] = peaking(fs, f[i], q[i], g[i]);
+        for (int i = 0; i < n; i++) {
+            double resp = 0;
+            for (int k = 0; k < n; k++) resp += biquad_mag_db(&out[k], fs, f[i]);
+            g[i] += 0.6 * (target[i] - resp);
+            if (g[i] > 12) g[i] = 12;
+            if (g[i] < -12) g[i] = -12;
+        }
+    }
+    for (int i = 0; i < n; i++) out[i] = peaking(fs, f[i], q[i], g[i]);
+    *nbands = n;
+}
+
+static void build(double fs, const tb_dsp_params *p, coeffs *c) {
+    memset(c, 0, sizeof *c);
+    c->bypass = p->bypass;
+    int n0 = 0, n1 = 0;
+    design_eq(fs, p, 0, c->eq[0], &n0);
+    design_eq(fs, p, 1, c->eq[1], &n1);
+    c->nbands = n0 < n1 ? n0 : n1;
+    c->dialog_on = p->dialog_amount > 0.05f;
+    c->dialog = peaking(fs, 2500.0, 0.9, 0.5 * p->dialog_amount);   // up to +5 dB at amount 10
+    c->bass_lp = lowpass(fs, p->bass_xover_hz > 50 ? p->bass_xover_hz : 850.0, 0.7071);
+    c->bass_limit = pow(10.0, p->bass_limit_db / 20.0);
+    c->boost = pow(10.0, p->boost_db / 20.0);
+    c->ceiling = pow(10.0, p->limiter_ceiling_db / 20.0);
+    c->leveler_k = p->leveler_amount > 0.05f ? p->leveler_amount / 20.0 : 0.0; // 0..0.5
+    c->leveler_max_db = 0.9 * p->leveler_amount;                             // up to +9 dB
+}
+
+tb_dsp *tb_dsp_create(double sample_rate) {
+    tb_dsp *d = calloc(1, sizeof *d);
+    if (!d) return NULL;
+    d->fs = sample_rate > 8000 ? sample_rate : 48000;
+    d->att_bass = tc(d->fs, 5);
+    d->rel_bass = tc(d->fs, 150);
+    d->rel_lim = tc(d->fs, 80);
+    d->lev_att = tc(d->fs, 60);
+    d->lev_rel = tc(d->fs, 600);
+    d->lev_smooth = tc(d->fs, 150);
+    d->bass_gain = 1; d->lim_gain = 1;
+    d->lev_rms = 1e-6;
+    d->active.bypass = 1;
+    atomic_init(&d->seq, 0);
+    atomic_init(&d->has_pending, 0);
+    return d;
+}
+
+void tb_dsp_destroy(tb_dsp *d) { free(d); }
+
+void tb_dsp_set_params(tb_dsp *d, const tb_dsp_params *p) {
+    coeffs c;
+    build(d->fs, p, &c);
+    atomic_fetch_add_explicit(&d->seq, 1, memory_order_acq_rel);    // odd: writing
+    d->pending = c;
+    atomic_fetch_add_explicit(&d->seq, 1, memory_order_acq_rel);    // even: done
+    atomic_store_explicit(&d->has_pending, 1, memory_order_release);
+}
+
+static void take_pending(tb_dsp *d) {
+    if (!atomic_load_explicit(&d->has_pending, memory_order_acquire)) return;
+    unsigned s1 = atomic_load_explicit(&d->seq, memory_order_acquire);
+    if (s1 & 1) return;                                   // writer busy, try next block
+    coeffs c = d->pending;
+    unsigned s2 = atomic_load_explicit(&d->seq, memory_order_acquire);
+    if (s1 != s2) return;
+    int was_bypass = d->active.bypass;
+    d->active = c;
+    atomic_store_explicit(&d->has_pending, 0, memory_order_release);
+    if (was_bypass && !c.bypass) {                        // start clean
+        memset(d->eq_s, 0, sizeof d->eq_s);
+        memset(&d->dialog_s, 0, sizeof d->dialog_s);
+        memset(d->bass_s, 0, sizeof d->bass_s);
+        d->bass_env = 0; d->bass_gain = 1; d->lim_gain = 1; d->lev_gain_db = 0;
+    }
+}
+
+void tb_dsp_process(tb_dsp *d, const float *inL, const float *inR, int in_stride,
+                    float *outL, float *outR, int out_stride, int frames) {
+#if defined(__SSE__)
+    unsigned csr = _mm_getcsr();
+    _mm_setcsr(csr | 0x8040);                             // flush denormals to zero
+#endif
+    take_pending(d);
+    const coeffs *c = &d->active;
+
+    if (c->bypass) {
+        for (int i = 0; i < frames; i++) {
+            float l = inL[i * in_stride], r = inR[i * in_stride];
+            outL[i * out_stride] = l; outR[i * out_stride] = r;
+        }
+#if defined(__SSE__)
+        _mm_setcsr(csr);
+#endif
+        return;
+    }
+
+    const int nb = c->nbands;
+    for (int i = 0; i < frames; i++) {
+        double l = inL[i * in_stride], r = inR[i * in_stride];
+
+        // Volume leveler: slow RMS follower pulls quiet passages up, loud ones slightly down.
+        if (c->leveler_k > 0) {
+            double m = 0.5 * (l * l + r * r);
+            double a = m > d->lev_rms ? d->lev_att : d->lev_rel;
+            d->lev_rms += a * (m - d->lev_rms);
+            double level_db = 10.0 * log10(d->lev_rms + 1e-12);
+            double want = 0;
+            if (level_db > -60.0) {
+                want = (-20.0 - level_db) * c->leveler_k;
+                if (want > c->leveler_max_db) want = c->leveler_max_db;
+                if (want < -6.0) want = -6.0;
+            }
+            d->lev_gain_db += d->lev_smooth * (want - d->lev_gain_db);
+            double g = pow(10.0, d->lev_gain_db / 20.0);
+            l *= g; r *= g;
+        }
+
+        // Speaker EQ (the Dolby "audio optimizer" curve).
+        for (int b = 0; b < nb; b++) {
+            l = run(&c->eq[0][b], &d->eq_s[0][b], l);
+            r = run(&c->eq[1][b], &d->eq_s[1][b], r);
+        }
+
+        // Dialog enhancer: lift the centre (mid) signal around 2.5 kHz.
+        if (c->dialog_on) {
+            double mid = 0.5 * (l + r), side = 0.5 * (l - r);
+            mid = run(&c->dialog, &d->dialog_s, mid);
+            l = mid + side; r = mid - side;
+        }
+
+        l *= c->boost; r *= c->boost;
+
+        // Bass protection: split off the low band and keep it under its ceiling.
+        double lowL = run(&c->bass_lp, &d->bass_s[0], l);
+        double lowR = run(&c->bass_lp, &d->bass_s[1], r);
+        double pk = fabs(lowL) > fabs(lowR) ? fabs(lowL) : fabs(lowR);
+        d->bass_env += (pk > d->bass_env ? d->att_bass : d->rel_bass) * (pk - d->bass_env);
+        double want = d->bass_env > c->bass_limit ? c->bass_limit / d->bass_env : 1.0;
+        d->bass_gain += (want < d->bass_gain ? d->att_bass : d->rel_bass) * (want - d->bass_gain);
+        l = (l - lowL) + lowL * d->bass_gain;
+        r = (r - lowR) + lowR * d->bass_gain;
+
+        // Peak limiter (instant attack, smooth release) + safety clip.
+        double peak = fabs(l) > fabs(r) ? fabs(l) : fabs(r);
+        if (peak * d->lim_gain > c->ceiling) d->lim_gain = c->ceiling / peak;
+        else d->lim_gain += d->rel_lim * (1.0 - d->lim_gain);
+        l *= d->lim_gain; r *= d->lim_gain;
+        if (l > 1.0) l = 1.0; else if (l < -1.0) l = -1.0;
+        if (r > 1.0) r = 1.0; else if (r < -1.0) r = -1.0;
+
+        outL[i * out_stride] = (float)l;
+        outR[i * out_stride] = (float)r;
+    }
+#if defined(__SSE__)
+    _mm_setcsr(csr);
+#endif
+}
+
+double tb_dsp_eq_response_db(tb_dsp *d, int channel, double hz) {
+    const coeffs *c = &d->pending;   // UI helper: reads the latest settings (not realtime)
+    double s = 0;
+    for (int b = 0; b < c->nbands; b++) s += biquad_mag_db(&c->eq[channel & 1][b], d->fs, hz);
+    return s;
+}

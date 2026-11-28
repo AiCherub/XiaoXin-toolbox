@@ -1,6 +1,7 @@
 import Foundation
 import ServiceManagement
 import ThinkBookKit
+import ThinkBookAudio
 
 @MainActor
 final class ToolboxModel: ObservableObject {
@@ -35,6 +36,29 @@ final class ToolboxModel: ObservableObject {
         refresh()
         timer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.refresh() }
+        }
+
+        speakerProfile = SpeakerProfile(rawValue: UserDefaults.standard.string(forKey: "speakerProfile") ?? "") ?? .dynamic
+        speakerEQ.profile = speakerProfile
+        speakerEQ.onStatus = { [weak self] s in self?.speakerStatus = s }
+        speakerTuning = UserDefaults.standard.bool(forKey: "speakerTuning")
+        speakerEQ.setEnabled(speakerTuning)   // didSet does not run inside init
+    }
+
+    // MARK: Speaker tuning (Dolby replacement)
+
+    private let speakerEQ = SpeakerEQ()
+    @Published private(set) var speakerStatus: SpeakerEQStatus = .off
+    @Published var speakerTuning = false {
+        didSet {
+            UserDefaults.standard.set(speakerTuning, forKey: "speakerTuning")
+            speakerEQ.setEnabled(speakerTuning)
+        }
+    }
+    @Published var speakerProfile: SpeakerProfile = .dynamic {
+        didSet {
+            UserDefaults.standard.set(speakerProfile.rawValue, forKey: "speakerProfile")
+            speakerEQ.profile = speakerProfile
         }
     }
 

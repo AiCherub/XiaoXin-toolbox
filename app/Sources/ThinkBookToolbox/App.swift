@@ -1,5 +1,6 @@
 import SwiftUI
 import ThinkBookKit
+import ThinkBookAudio
 
 /// `open -a ThinkBookToolbox --args --drivers` opens the Drivers window straight away.
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -72,6 +73,7 @@ struct ToolboxView: View {
 
             batterySection
             performanceSection
+            soundSection
             keyboardSection
 
             if let err = model.lastError {
@@ -148,6 +150,40 @@ struct ToolboxView: View {
                 unsupported
             }
         } title: { sectionTitle("Power mode", "gauge.with.dots.needle.67percent") }
+    }
+
+    private var soundSection: some View {
+        card {
+            toggle("Speaker tuning", "Lenovo's Dolby speaker EQ, boost and bass protection",
+                   model.speakerTuning, { model.speakerTuning = $0 })
+            if model.speakerTuning {
+                HStack(spacing: 6) {
+                    ForEach(SpeakerProfile.allCases) { p in
+                        Button { model.speakerProfile = p } label: {
+                            VStack(spacing: 4) {
+                                Image(systemName: p.symbol)
+                                Text(p.title).font(.caption2)
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 40)
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(p == model.speakerProfile ? Color.accentColor : nil)
+                    }
+                }
+                Text(model.speakerStatus.text)
+                    .font(.caption)
+                    .foregroundStyle(statusColor(model.speakerStatus))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        } title: { sectionTitle("Sound", "hifispeaker.2") }
+    }
+
+    private func statusColor(_ s: SpeakerEQStatus) -> Color {
+        switch s {
+        case .running: return .secondary
+        case .waiting, .off: return .secondary
+        case .failed, .unsupported: return .orange
+        }
     }
 
     private var keyboardSection: some View {
