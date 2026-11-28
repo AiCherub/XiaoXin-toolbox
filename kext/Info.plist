@@ -28,10 +28,10 @@
 			<string>local_thinkbook_VPC</string>
 			<key>IONameMatch</key>
 			<string>VPC2004</string>
-			<key>IOProviderClass</key>
-			<string>IOACPIPlatformDevice</string>
 			<key>IOProbeScore</key>
 			<integer>1000</integer>
+			<key>IOProviderClass</key>
+			<string>IOACPIPlatformDevice</string>
 			<key>IOUserClientClass</key>
 			<string>local_thinkbook_VPCUserClient</string>
 		</dict>
@@ -40,6 +40,8 @@
 	<dict>
 		<key>com.apple.iokit.IOACPIFamily</key>
 		<string>1.0.0d1</string>
+		<key>com.apple.kpi.bsd</key>
+		<string>12.0</string>
 		<key>com.apple.kpi.iokit</key>
 		<string>12.0</string>
 		<key>com.apple.kpi.libkern</key>

@@ -8,6 +8,7 @@
 #include <IOKit/IOUserClient.h>
 #include <IOKit/IOLib.h>
 #include <IOKit/acpi/IOACPIPlatformDevice.h>
+#include <sys/kauth.h>
 
 // Must match ThinkBookKit/VPC.swift
 enum TBVPCMethod : uint32_t {

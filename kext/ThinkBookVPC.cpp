@@ -153,10 +153,22 @@ void local_thinkbook_VPC::publishState() {
 // ===========================================================================
 OSDefineMetaClassAndStructors(local_thinkbook_VPCUserClient, IOUserClient)
 
+// kIOClientPrivilegeAdministrator only passes for root, so the menu-bar app (running as the
+// logged-in user) would always be refused. Accept root, or a member of the "admin" group (gid 80).
+// initWithTask runs in the opening process's context, so kauth_cred_get() is the caller's credential.
+static bool callerIsAdmin(task_t owningTask) {
+    if (IOUserClient::clientHasPrivilege(owningTask, kIOClientPrivilegeAdministrator) == kIOReturnSuccess)
+        return true;
+    kauth_cred_t cred = kauth_cred_get();
+    if (!cred) return false;
+    int member = 0;
+    return kauth_cred_ismember_gid(cred, 80 /* admin */, &member) == 0 && member;
+}
+
 bool local_thinkbook_VPCUserClient::initWithTask(task_t owningTask, void *securityID, UInt32 type) {
     if (!IOUserClient::initWithTask(owningTask, securityID, type)) return false;
     // Only admin users may talk to the firmware.
-    if (clientHasPrivilege(owningTask, kIOClientPrivilegeAdministrator) != kIOReturnSuccess) {
+    if (!callerIsAdmin(owningTask)) {
         LOG("refused non-admin client");
         return false;
     }
