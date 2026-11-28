@@ -75,16 +75,18 @@ public final class ThinkBook {
     static let dytcModeLowPower: UInt32 = 0x3
     static let dytcModeBalance: UInt32 = 0xF
     // KBLC
-    static let kblTristate: UInt32 = 0x5
-    static let kblTristateAuto: UInt32 = 0x7
+    // KBLC(1) returns (type << 1) | 1 — bit 0 is a success flag, not part of the type
+    // (DSDT: Return (KBGC | One)). Types match Linux ideapad-laptop.
+    static let kblTristate: UInt32 = 0x2
+    static let kblTristateAuto: UInt32 = 0x3
 
     private var kblType: UInt32?
 
     public init() throws {
         vpc = try VPCConnection()
-        if vpc.has(.KBLC), let t = try? vpc.call(.KBLC, 0x1),
-           t == Self.kblTristate || t == Self.kblTristateAuto {
-            kblType = t
+        if vpc.has(.KBLC), let r = try? vpc.call(.KBLC, 0x1), r & 1 == 1 {
+            let t = (r >> 1) & 0xF
+            if t == Self.kblTristate || t == Self.kblTristateAuto { kblType = t }
         }
     }
 

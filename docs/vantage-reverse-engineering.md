@@ -68,7 +68,7 @@ needed for the features below.
 | Fn lock | `HALS` bit 9 = supported, bit 10 = on | `SALS(0x0E)` on, `SALS(0x0F)` off |
 | Always-on USB charging | `HALS` bit 6 = supported, bit 7 = on | `SALS(0x0A)` on, `SALS(0x0B)` off |
 | Keyboard backlight (on/off) | `HALS` bit 4 = supported, bit 5 = on | `SALS(0x08)` on, `SALS(0x09)` off |
-| Keyboard backlight (levels) | `KBLC(type<<4 \| 2)` → level = (ret>>1)&0x7FFF | `KBLC(level<<16 \| type<<4 \| 3)` |
+| Keyboard backlight (levels) — type = `KBLC(1)>>1` (2 tristate, 3 tristate+auto) | `KBLC(type<<4 \| 2)` → level = (ret>>1)&0x7FFF | `KBLC(level<<16 \| type<<4 \| 3)` |
 | Intelligent Cooling / Extreme Performance / Battery Saving | `DYTC(2)` → function=(r>>8)&0xF, mode=(r>>12)&0xF | Balanced: `DYTC(0x1FF)`; others: `DYTC(1 \| 0xB<<12 \| mode<<16 \| 1<<20)` with mode 2 = performance, 3 = battery saving |
 
 Bit layouts match the Linux `ideapad-laptop` driver and YogaSMC, which target the same
