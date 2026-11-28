@@ -1,0 +1,73 @@
+import Foundation
+import IOKit
+
+/// Raw access to ThinkBookVPC.kext. Values must match kext/ThinkBookVPC.hpp.
+public enum VPCMethod: UInt32, CaseIterable, Sendable {
+    case GBMD = 0, SBMC = 1, HALS = 2, SALS = 3, DYTC = 4, KBLC = 5
+
+    public var name: String { String(describing: self) }
+}
+
+public enum VPCError: Error, CustomStringConvertible {
+    case driverNotLoaded
+    case openFailed(kern_return_t)
+    case callFailed(VPCMethod, UInt32, kern_return_t)
+    case unsupported(String)
+
+    public var description: String {
+        switch self {
+        case .driverNotLoaded:
+            return "ThinkBookVPC.kext is not loaded (or the VPC2004 ACPI device is not exposed)."
+        case .openFailed(let kr):
+            return "Could not open the driver (\(hex(kr))). Your macOS account must be an administrator."
+        case .callFailed(let m, let arg, let kr):
+            if kr == IOErr.unsupported { return "\(m.name) is not implemented by this firmware." }
+            if kr == IOErr.badArgument { return "\(m.name)(\(hex(arg))) was refused by the driver whitelist." }
+            return "\(m.name)(\(hex(arg))) failed (\(hex(kr)))."
+        case .unsupported(let what):
+            return "\(what) is not supported on this machine."
+        }
+    }
+}
+
+/// IOReturn values are function-like C macros that Swift does not import.
+enum IOErr {
+    static let badArgument = kern_return_t(bitPattern: 0xE000_02C2)
+    static let unsupported = kern_return_t(bitPattern: 0xE000_02C7)
+}
+
+func hex<T: BinaryInteger>(_ v: T) -> String { "0x" + String(UInt32(truncatingIfNeeded: v), radix: 16, uppercase: true) }
+
+public final class VPCConnection {
+    private var connect: io_connect_t = 0
+
+    public init() throws {
+        let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("local_thinkbook_VPC"))
+        guard service != 0 else { throw VPCError.driverNotLoaded }
+        defer { IOObjectRelease(service) }
+        let kr = IOServiceOpen(service, mach_task_self_, 0, &connect)
+        guard kr == KERN_SUCCESS else { throw VPCError.openFailed(kr) }
+    }
+
+    deinit {
+        if connect != 0 { IOServiceClose(connect) }
+    }
+
+    @discardableResult
+    public func call(_ method: VPCMethod, _ arg: UInt32 = 0) throws -> UInt32 {
+        var input: [UInt64] = [UInt64(method.rawValue), UInt64(arg)]
+        var output: UInt64 = 0
+        var count: UInt32 = 1
+        let kr = IOConnectCallScalarMethod(connect, 0, &input, 2, &output, &count)
+        guard kr == KERN_SUCCESS else { throw VPCError.callFailed(method, arg, kr) }
+        return UInt32(truncatingIfNeeded: output)
+    }
+
+    public func has(_ method: VPCMethod) -> Bool {
+        var input: [UInt64] = [UInt64(method.rawValue)]
+        var output: UInt64 = 0
+        var count: UInt32 = 1
+        let kr = IOConnectCallScalarMethod(connect, 1, &input, 1, &output, &count)
+        return kr == KERN_SUCCESS && output == 1
+    }
+}

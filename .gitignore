@@ -1,0 +1,4 @@
+dist/
+kext/build/
+app/.build/
+.DS_Store
