@@ -31,6 +31,13 @@ ThinkBookVPC.kext  — matches ACPI _HID "VPC2004", evaluates only
 macOS user space cannot call ACPI methods itself, so the kext is the macOS equivalent
 of Lenovo's Windows `EnergyDrv` driver.
 
+## Download
+
+Grab `ThinkBookToolbox-<version>.dmg` from the
+[Releases](https://github.com/pandariayu/thinkbook-toolbox/releases) page. It holds the app,
+the OpenCore kext, `tbctl` and a "READ ME FIRST.txt" with the install steps below.
+The app is ad-hoc signed, not notarised: if macOS blocks it, right-click → Open.
+
 ## Build (on the Mac)
 
 Needs Xcode 16 or newer (Xcode 26 for Tahoe is fine).
@@ -38,6 +45,7 @@ Needs Xcode 16 or newer (Xcode 26 for Tahoe is fine).
 ```bash
 cd ThinkBookToolbox
 bash build.sh          # -> dist/ThinkBookVPC.kext, dist/ThinkBookToolbox.app, dist/tbctl
+bash make-dmg.sh       # -> dist/ThinkBookToolbox-<version>.dmg
 ```
 
 Or push this folder to a GitHub repo: the included workflow builds it on a macOS

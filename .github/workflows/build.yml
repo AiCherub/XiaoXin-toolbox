@@ -10,7 +10,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build
-        run: bash build.sh
+        run: bash build.sh && bash make-dmg.sh
       - uses: actions/upload-artifact@v4
         with:
           name: ThinkBookToolbox
