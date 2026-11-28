@@ -1,0 +1,73 @@
+{
+  "fill": {
+    "linear-gradient": [
+      "extended-srgb:0.24000,0.26500,0.32000,1.00000",
+      "extended-srgb:0.08500,0.09500,0.12500,1.00000"
+    ],
+    "orientation": {
+      "start": {
+        "x": 0.5,
+        "y": 0
+      },
+      "stop": {
+        "x": 0.5,
+        "y": 0.7
+      }
+    }
+  },
+  "groups": [
+    {
+      "name": "Sliders",
+      "layers": [
+        {
+          "name": "knobs",
+          "image-name": "knobs.svg",
+          "glass": true
+        },
+        {
+          "name": "fills",
+          "image-name": "fills.svg",
+          "glass": true
+        },
+        {
+          "name": "tracks",
+          "image-name": "tracks.svg",
+          "glass": false
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.5
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.15
+      },
+      "specular": true
+    },
+    {
+      "name": "Laptop",
+      "layers": [
+        {
+          "name": "laptop",
+          "image-name": "laptop.svg",
+          "glass": true
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.5
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.4
+      },
+      "specular": true
+    }
+  ],
+  "supported-platforms": {
+    "squares": [
+      "macOS"
+    ]
+  }
+}

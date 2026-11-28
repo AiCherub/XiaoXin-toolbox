@@ -13,13 +13,21 @@ echo "==> app + tbctl"
 BIN=app/.build/x86_64-apple-macosx/release
 APP=dist/ThinkBookToolbox.app
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-# App icon: assets/AppIcon-1024.png (redraw with: swift assets/make-icon.swift assets/AppIcon-1024.png)
-ICONSET=$(mktemp -d)/AppIcon.iconset && mkdir -p "$ICONSET"
-for sz in 16 32 128 256 512; do
-  sips -z $sz $sz assets/AppIcon-1024.png --out "$ICONSET/icon_${sz}x${sz}.png" >/dev/null
-  sips -z $((sz*2)) $((sz*2)) assets/AppIcon-1024.png --out "$ICONSET/icon_${sz}x${sz}@2x.png" >/dev/null
-done
-iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
+# App icon: assets/AppIcon.icon is the Icon Composer (Liquid Glass) document. Xcode 26's actool
+# compiles it into Assets.car + AppIcon.icns. Older Xcode (e.g. the CI runner) falls back to
+# assets/AppIcon-1024.png, a flat render of the same icon exported with ictool.
+RES="$PWD/$APP/Contents/Resources"   # actool needs absolute paths
+if ! xcrun actool "$PWD/assets/AppIcon.icon" --compile "$RES" --platform macosx --minimum-deployment-target 13.0 \
+       --app-icon AppIcon --output-partial-info-plist "$(mktemp)" >/dev/null 2>&1 || [ ! -f "$RES/Assets.car" ]; then
+  echo "    (actool cannot compile .icon here; using the flat PNG icon)"
+  rm -f "$RES/Assets.car"
+  ICONSET=$(mktemp -d)/AppIcon.iconset && mkdir -p "$ICONSET"
+  for sz in 16 32 128 256 512; do
+    sips -z $sz $sz assets/AppIcon-1024.png --out "$ICONSET/icon_${sz}x${sz}.png" >/dev/null
+    sips -z $((sz*2)) $((sz*2)) assets/AppIcon-1024.png --out "$ICONSET/icon_${sz}x${sz}@2x.png" >/dev/null
+  done
+  iconutil -c icns "$ICONSET" -o "$RES/AppIcon.icns"
+fi
 cp "$BIN/ThinkBookToolbox" "$APP/Contents/MacOS/"
 cp "$BIN/tbctl" dist/
 cat > "$APP/Contents/Info.plist" <<'PLIST'
@@ -29,6 +37,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <dict>
 	<key>CFBundleExecutable</key><string>ThinkBookToolbox</string>
 	<key>CFBundleIconFile</key><string>AppIcon</string>
+	<key>CFBundleIconName</key><string>AppIcon</string>
 	<key>CFBundleIdentifier</key><string>local.thinkbook.Toolbox</string>
 	<key>CFBundleName</key><string>ThinkBook Toolbox</string>
 	<key>CFBundlePackageType</key><string>APPL</string>
