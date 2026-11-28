@@ -13,6 +13,17 @@ macOS Tahoe through OpenCore.
 | Battery Saving / Intelligent Cooling / Extreme Performance | Power → Intelligent Cooling (Fn+Q) |
 | Battery charge, health, cycles, temperature, watts | Battery → Details |
 
+Plus a **Drivers** window (menu → *Drivers…*) that checks and installs the two companion
+audio drivers for this laptop:
+
+| Driver | What the installer does |
+|---|---|
+| [Speakers](https://github.com/pandariayu/ThinkBook16p-Gen4-macOS-Speakers) | Checks the codec is `17AA:38AB`, downloads the pinned release files and verifies their SHA-256, backs up `config.plist` (to `~/Documents/ThinkBookToolbox Backups`), copies AppleALC / ThinkBookCirrusInit / ThinkBookI2C7Match (+ your SimpleHDA.kext) to the chosen EFI and merges the config entries in the order the README requires (layout-id 66, VoodooHDA block). |
+| [Microphone](https://github.com/pandariayu/ThinkBook16p-Gen4-macOS-Microphone) | Checks the audio controller is `8086:51CA` / `17AA:384D`, builds the driver from the pinned source on your Mac (needs Xcode Command Line Tools), then runs the repo's own `install-driver.sh` and `install-autostart.sh` after checking their hashes. Can also add/remove the auto switch-on service. |
+
+Root steps go through macOS's own administrator password dialog. `tbctl drivers` shows the
+same status in Terminal; `tbctl speakers-plan <config.plist>` is a dry run of the config merge.
+
 How it was worked out: [docs/vantage-reverse-engineering.md](docs/vantage-reverse-engineering.md)
 (REA analysis of Vantage's `IdeaNotebookAddin`, plus this laptop's DSDT).
 
@@ -83,6 +94,9 @@ tbctl fnlock on|off
 tbctl kbd off|low|high|auto
 tbctl perf saving|cooling|extreme
 tbctl raw GBMD                 # raw getter, for debugging
+tbctl drivers                  # speaker + microphone driver status
+tbctl speakers-plan <config>   # dry run of the speaker config merge
+tbctl speakers-install <EFI> [SimpleHDA.kext]
 ```
 
 ## Troubleshooting

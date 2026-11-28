@@ -1,8 +1,42 @@
 import SwiftUI
 import ThinkBookKit
 
+/// `open -a ThinkBookToolbox --args --drivers` opens the Drivers window straight away.
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    var driversWindow: NSWindow?
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        let args = CommandLine.arguments
+        // Debug: `--snapshot-drivers <file.png>` renders the Drivers window to a PNG and quits.
+        if let i = args.firstIndex(of: "--snapshot-drivers"), i + 1 < args.count {
+            let view = NSHostingView(rootView: DriversView().background(Color(nsColor: .windowBackgroundColor)))
+            let w = NSWindow(contentRect: NSRect(x: -3000, y: 0, width: 900, height: 640),
+                             styleMask: [.titled], backing: .buffered, defer: false)
+            w.contentView = view
+            w.orderFront(nil)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                view.layoutSubtreeIfNeeded()
+                if let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
+                    view.cacheDisplay(in: view.bounds, to: rep)
+                    try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: args[i + 1]))
+                }
+                NSApp.terminate(nil)
+            }
+            return
+        }
+        guard args.contains("--drivers") else { return }
+        let w = NSWindow(contentViewController: NSHostingController(rootView: DriversView()))
+        w.title = "ThinkBook Drivers"
+        w.isReleasedWhenClosed = false
+        w.center()
+        w.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        driversWindow = w
+    }
+}
+
 @main
 struct ThinkBookToolboxApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var model = ToolboxModel()
 
     var body: some Scene {
@@ -13,11 +47,17 @@ struct ThinkBookToolboxApp: App {
             Image(systemName: model.state.performanceMode?.symbol ?? "laptopcomputer")
         }
         .menuBarExtraStyle(.window)
+
+        Window("ThinkBook Drivers", id: "drivers") {
+            DriversView()
+        }
+        .windowResizability(.contentSize)
     }
 }
 
 struct ToolboxView: View {
     @EnvironmentObject var model: ToolboxModel
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -127,6 +167,10 @@ struct ToolboxView: View {
             Toggle("Launch at login", isOn: Binding(get: { model.launchAtLogin }, set: model.setLaunchAtLogin))
             Toggle("Re-apply power mode at launch", isOn: $model.reapplyPerformanceAtLaunch)
             HStack {
+                Button("Drivers…") {
+                    openWindow(id: "drivers")
+                    NSApp.activate(ignoringOtherApps: true)
+                }
                 Button("Refresh") { model.refresh() }
                 Spacer()
                 Button("Quit") { NSApplication.shared.terminate(nil) }
