@@ -49,7 +49,11 @@ For the ThinkBook 16p G4 IRH (21J8) running macOS through OpenCore.
    - The app is not notarised. If macOS blocks it, right-click > Open, or run:
        xattr -dr com.apple.quarantine "/Applications/ThinkBookToolbox.app"
 
-3. COMMAND LINE (optional)
+3. AUDIO DRIVERS (optional)
+   - Open the menu bar icon > Drivers... to check and install the companion
+     speaker and internal-microphone drivers for this laptop.
+
+4. COMMAND LINE (optional)
    - Double-click "Command line/Install tbctl.command", then:  tbctl status
 
 Your macOS account must be an administrator.
