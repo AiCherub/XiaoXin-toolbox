@@ -56,6 +56,8 @@ For the ThinkBook 16p G4 IRH (21J8) running macOS through OpenCore.
 3. AUDIO DRIVERS (optional)
    - Mute keys: F1 mutes the speakers, F4 the mic (with the SSDT above), and both
      key lights follow macOS. Turn it off under Keyboard > Mute keys & lights.
+   - Desktop widget (macOS 14+): right-click the desktop > Edit Widgets... > search
+     "ThinkBook" > add ThinkBook Status. Keep the menu bar app running.
    - Screenshot keys (Keyboard section): F10 copies a selected area to the clipboard,
      PrtSc opens the screenshot toolbar. F10 takes over the Cmd+Shift+S shortcut.
    - Speaker tuning (Sound section): Lenovo's Dolby speaker EQ with Dynamic / Movie /

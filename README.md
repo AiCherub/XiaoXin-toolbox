@@ -100,6 +100,14 @@ The keyboard controller toggles each key light by itself on every press, so the 
 lights from macOS's real mute state through `WMIU.WMSK` (kext 1.1.0+) and re-sends them after
 presses and every 2 s. `tbctl led speaker|mic on|off` sets a light by hand.
 
+### Desktop widget
+
+**ThinkBook Status** (macOS 14+): right-click the desktop → *Edit Widgets…* → search *ThinkBook*.
+The small size shows the battery ring and power mode; the medium size adds speaker tuning,
+conservation mode, battery health and temperature. The menu bar app must be running: it writes
+`~/Library/Application Support/ThinkBookToolbox/widget.json` and asks the widget to redraw when
+something changes. The widget itself is sandboxed and only reads that file.
+
 ### Screenshot keys
 
 Keyboard → **Screenshot keys** makes the two screenshot keys work like on Windows, using macOS's own

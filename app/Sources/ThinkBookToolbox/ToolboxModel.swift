@@ -2,11 +2,12 @@ import Foundation
 import ServiceManagement
 import ThinkBookKit
 import ThinkBookAudio
+import WidgetKit
 
 @MainActor
 final class ToolboxModel: ObservableObject {
-    @Published private(set) var state = ToolboxState()
-    @Published private(set) var battery: BatteryInfo?
+    @Published private(set) var state = ToolboxState() { didSet { publishWidget() } }
+    @Published private(set) var battery: BatteryInfo? { didSet { publishWidget() } }
     @Published private(set) var machine = MachineInfo.read()
     @Published private(set) var driverError: String?
     @Published var lastError: String?
@@ -61,13 +62,35 @@ final class ToolboxModel: ObservableObject {
         didSet {
             UserDefaults.standard.set(speakerTuning, forKey: "speakerTuning")
             speakerEQ.setEnabled(speakerTuning)
+            publishWidget()
         }
     }
     @Published var speakerProfile: SpeakerProfile = .dynamic {
         didSet {
             UserDefaults.standard.set(speakerProfile.rawValue, forKey: "speakerProfile")
             speakerEQ.profile = speakerProfile
+            publishWidget()
         }
+    }
+
+    // MARK: Desktop widget
+
+    /// Saves what the widget shows and asks WidgetKit to redraw, but only when something changed
+    /// (the file write is skipped otherwise), so the widget's reload budget isn't wasted.
+    private func publishWidget() {
+        var s = WidgetSnapshot()
+        s.batteryPercent = battery?.percent
+        s.charging = battery?.isCharging
+        s.pluggedIn = battery?.externalConnected
+        s.healthPercent = battery?.healthPercent
+        s.temperatureC = battery?.temperatureC.map { $0.rounded() }
+        s.performanceMode = state.performanceMode?.rawValue
+        s.conservationMode = state.conservationMode
+        s.rapidCharge = state.rapidCharge
+        s.speakerTuning = speakerTuning
+        s.speakerProfile = speakerProfile.rawValue
+        s.updated = Date()
+        if s.write() { WidgetCenter.shared.reloadAllTimelines() }
     }
 
     var isConnected: Bool { device != nil }

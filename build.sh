@@ -45,14 +45,53 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 	<key>CFBundleIdentifier</key><string>local.thinkbook.Toolbox</string>
 	<key>CFBundleName</key><string>ThinkBook Toolbox</string>
 	<key>CFBundlePackageType</key><string>APPL</string>
-	<key>CFBundleShortVersionString</key><string>1.4.2</string>
-	<key>CFBundleVersion</key><string>10</string>
+	<key>CFBundleShortVersionString</key><string>1.5.0</string>
+	<key>CFBundleVersion</key><string>11</string>
 	<key>NSAudioCaptureUsageDescription</key><string>Speaker tuning passes system audio through the ThinkBook speaker EQ before it reaches the built-in speakers. Nothing is recorded or saved.</string>
 	<key>LSMinimumSystemVersion</key><string>13.0</string>
 	<key>LSUIElement</key><true/>
 </dict>
 </plist>
 PLIST
+# Desktop widget (WidgetKit extension, macOS 14+). Built with swiftc because SwiftPM can't make
+# app extensions; it shares only WidgetSnapshot.swift with the app. Like Xcode, link with
+# _NSExtensionMain as the entry point: it finds the @main widget and keeps the extension
+# running (with the plain Swift main the process exits straight away and the widget is blank).
+VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Contents/Info.plist")
+BUILD=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP/Contents/Info.plist")
+APPEX="$APP/Contents/PlugIns/ThinkBookWidget.appex"
+mkdir -p "$APPEX/Contents/MacOS" "$APPEX/Contents/Resources"
+xcrun swiftc -O -parse-as-library -application-extension -module-name ThinkBookWidget \
+  -target x86_64-apple-macos14.0 -sdk "$(xcrun --show-sdk-path --sdk macosx)" \
+  app/Widget/ThinkBookWidget.swift app/Sources/ThinkBookKit/WidgetSnapshot.swift \
+  -Xlinker -e -Xlinker _NSExtensionMain \
+  -o "$APPEX/Contents/MacOS/ThinkBookWidget"
+cp -R app/Resources/*.lproj "$APPEX/Contents/Resources/"
+cat > "$APPEX/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key><string>en</string>
+	<key>CFBundleLocalizations</key><array><string>en</string><string>zh-Hans</string></array>
+	<key>CFBundleDisplayName</key><string>ThinkBook Toolbox</string>
+	<key>CFBundleExecutable</key><string>ThinkBookWidget</string>
+	<key>CFBundleIdentifier</key><string>local.thinkbook.Toolbox.Widget</string>
+	<key>CFBundleName</key><string>ThinkBookWidget</string>
+	<key>CFBundlePackageType</key><string>XPC!</string>
+	<key>CFBundleShortVersionString</key><string>$VERSION</string>
+	<key>CFBundleVersion</key><string>$BUILD</string>
+	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+	<key>CFBundleSupportedPlatforms</key><array><string>MacOSX</string></array>
+	<key>LSMinimumSystemVersion</key><string>14.0</string>
+	<key>NSExtension</key>
+	<dict><key>NSExtensionPointIdentifier</key><string>com.apple.widgetkit-extension</string></dict>
+</dict>
+</plist>
+PLIST
+codesign -f -s - -r='designated => identifier "local.thinkbook.Toolbox.Widget"' \
+  --entitlements app/Widget/ThinkBookWidget.entitlements "$APPEX"
+
 # Ad-hoc signatures change with every build, and macOS ties privacy permissions (System Audio
 # Recording for speaker tuning) to the signature's requirement. Requiring only the bundle id keeps
 # the permission across updates.

@@ -169,3 +169,10 @@
 "no output device" = "没有输出设备";
 "output is not the built-in speakers" = "输出设备不是内建扬声器";
 "• Copy %@" = "• 复制 %@";
+"ThinkBook Status" = "ThinkBook 状态";
+"Battery, power mode and speaker tuning at a glance." = "一眼查看电量、性能模式和扬声器调校。";
+"Charging" = "正在充电";
+"Plugged in" = "已接通电源";
+"On battery" = "使用电池";
+"On" = "开";
+"Open ThinkBook Toolbox to start the widget." = "打开 ThinkBook Toolbox 以启用此小组件。";
