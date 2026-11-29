@@ -8,9 +8,9 @@ public enum PerformanceMode: String, CaseIterable, Identifiable, Sendable {
 
     public var title: String {
         switch self {
-        case .batterySaving: return "Battery Saving"
-        case .intelligentCooling: return "Intelligent Cooling"
-        case .extremePerformance: return "Extreme Performance"
+        case .batterySaving: return L("Battery Saving")
+        case .intelligentCooling: return L("Intelligent Cooling")
+        case .extremePerformance: return L("Extreme Performance")
         }
     }
 
@@ -28,10 +28,10 @@ public enum KeyboardBacklight: UInt32, CaseIterable, Identifiable, Sendable {
     public var id: UInt32 { rawValue }
     public var title: String {
         switch self {
-        case .off: return "Off"
-        case .low: return "Low"
-        case .high: return "High"
-        case .auto: return "Auto"
+        case .off: return L("Off")
+        case .low: return L("Low")
+        case .high: return L("High")
+        case .auto: return L("Auto")
         }
     }
 }
@@ -160,7 +160,7 @@ public final class ThinkBook {
 
     public func setKeyboardBacklight(_ level: KeyboardBacklight) throws {
         if let type = kblType {
-            if level == .auto && type != Self.kblTristateAuto { throw VPCError.unsupported("Auto keyboard backlight") }
+            if level == .auto && type != Self.kblTristateAuto { throw VPCError.unsupported(L("Auto keyboard backlight")) }
             try vpc.call(.KBLC, (level.rawValue << 16) | (type << 4) | 0x3)
         } else {
             try vpc.call(.SALS, level == .off ? 0x09 : 0x08)
@@ -171,7 +171,7 @@ public final class ThinkBook {
 
     public func setPerformanceMode(_ mode: PerformanceMode) throws {
         let q = try vpc.call(.DYTC, Self.dytcQuery)
-        guard (q >> 8) & 1 == 1 else { throw VPCError.unsupported("DYTC performance control") }
+        guard (q >> 8) & 1 == 1 else { throw VPCError.unsupported(L("DYTC performance control")) }
 
         if mode == .intelligentCooling {
             try vpc.call(.DYTC, Self.dytcReset)

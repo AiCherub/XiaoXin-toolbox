@@ -1,0 +1,2 @@
+/* Simplified Chinese Info.plist strings */
+"NSAudioCaptureUsageDescription" = "扬声器调校会先将系统音频通过 ThinkBook 扬声器均衡处理，再送到内建扬声器。不会录制或保存任何内容。";

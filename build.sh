@@ -29,20 +29,24 @@ if ! xcrun actool "$PWD/assets/AppIcon.icon" --compile "$RES" --platform macosx 
   iconutil -c icns "$ICONSET" -o "$RES/AppIcon.icns"
 fi
 cp "$BIN/ThinkBookToolbox" "$APP/Contents/MacOS/"
+# Localisations (en, zh-Hans): Localizable.strings + InfoPlist.strings
+cp -R app/Resources/*.lproj "$RES/"
 cp "$BIN/tbctl" dist/
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>CFBundleDevelopmentRegion</key><string>en</string>
+	<key>CFBundleLocalizations</key><array><string>en</string><string>zh-Hans</string></array>
 	<key>CFBundleExecutable</key><string>ThinkBookToolbox</string>
 	<key>CFBundleIconFile</key><string>AppIcon</string>
 	<key>CFBundleIconName</key><string>AppIcon</string>
 	<key>CFBundleIdentifier</key><string>local.thinkbook.Toolbox</string>
 	<key>CFBundleName</key><string>ThinkBook Toolbox</string>
 	<key>CFBundlePackageType</key><string>APPL</string>
-	<key>CFBundleShortVersionString</key><string>1.3.2</string>
-	<key>CFBundleVersion</key><string>7</string>
+	<key>CFBundleShortVersionString</key><string>1.4.0</string>
+	<key>CFBundleVersion</key><string>8</string>
 	<key>NSAudioCaptureUsageDescription</key><string>Speaker tuning passes system audio through the ThinkBook speaker EQ before it reaches the built-in speakers. Nothing is recorded or saved.</string>
 	<key>LSMinimumSystemVersion</key><string>13.0</string>
 	<key>LSUIElement</key><true/>

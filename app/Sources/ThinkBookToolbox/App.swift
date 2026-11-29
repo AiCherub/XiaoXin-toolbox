@@ -7,31 +7,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var driversWindow: NSWindow?
     func applicationDidFinishLaunching(_ notification: Notification) {
         let args = CommandLine.arguments
-        // Debug: `--snapshot-drivers <file.png>` renders the Drivers window to a PNG and quits.
+        // Debug: `--snapshot-drivers <file.png>` / `--snapshot-menu <file.png>` render the Drivers
+        // window or the menu bar panel to a PNG and quit (add `-AppleLanguages "(zh-Hans)"` to check
+        // a translation). Quit the running app first: the panel's model starts speaker tuning.
         if let i = args.firstIndex(of: "--snapshot-drivers"), i + 1 < args.count {
-            let view = NSHostingView(rootView: DriversView().background(Color(nsColor: .windowBackgroundColor)))
-            let w = NSWindow(contentRect: NSRect(x: -3000, y: 0, width: 900, height: 640),
-                             styleMask: [.titled], backing: .buffered, defer: false)
-            w.contentView = view
-            w.orderFront(nil)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
-                view.layoutSubtreeIfNeeded()
-                if let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
-                    view.cacheDisplay(in: view.bounds, to: rep)
-                    try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: args[i + 1]))
-                }
-                NSApp.terminate(nil)
-            }
-            return
+            snapshot(DriversView(), size: NSSize(width: 900, height: 640), to: args[i + 1]); return
+        }
+        if let i = args.firstIndex(of: "--snapshot-menu"), i + 1 < args.count {
+            snapshot(ToolboxView().environmentObject(ToolboxModel()), size: NSSize(width: 340, height: 900), to: args[i + 1]); return
         }
         guard args.contains("--drivers") else { return }
         let w = NSWindow(contentViewController: NSHostingController(rootView: DriversView()))
-        w.title = "ThinkBook Drivers"
+        w.title = L("ThinkBook Drivers")
         w.isReleasedWhenClosed = false
         w.center()
         w.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
         driversWindow = w
+    }
+
+    private func snapshot<V: View>(_ root: V, size: NSSize, to path: String) {
+        let view = NSHostingView(rootView: root.background(Color(nsColor: .windowBackgroundColor)))
+        let w = NSWindow(contentRect: NSRect(x: -3000, y: 0, width: size.width, height: size.height),
+                         styleMask: [.titled], backing: .buffered, defer: false)
+        w.contentView = view
+        w.setContentSize(view.fittingSize.height > 0 ? NSSize(width: size.width, height: min(size.height, view.fittingSize.height)) : size)
+        w.orderFront(nil)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+            view.layoutSubtreeIfNeeded()
+            if let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
+                view.cacheDisplay(in: view.bounds, to: rep)
+                try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+            }
+            NSApp.terminate(nil)
+        }
     }
 }
 
@@ -100,7 +109,7 @@ struct ToolboxView: View {
             }
             Spacer()
             Circle().fill(model.isConnected ? .green : .orange).frame(width: 8, height: 8)
-                .help(model.isConnected ? "Driver connected" : "Driver not connected")
+                .help(model.isConnected ? L("Driver connected") : L("Driver not connected"))
         }
     }
 
@@ -114,7 +123,7 @@ struct ToolboxView: View {
                     stat("Temp", b.temperatureC.map { String(format: "%.0f°C", $0) })
                 }
                 if let w = b.watts, w != 0 {
-                    Text(String(format: "%@ %.1f W", w > 0 ? "Charging" : "Discharging", abs(w)))
+                    Text(L(w > 0 ? "Charging %.1f W" : "Discharging %.1f W", abs(w)))
                         .font(.caption).foregroundStyle(.secondary)
                 }
             } else {
@@ -246,11 +255,11 @@ struct ToolboxView: View {
         Text("Not available").font(.caption).foregroundStyle(.secondary)
     }
 
-    private func sectionTitle(_ title: String, _ symbol: String) -> some View {
+    private func sectionTitle(_ title: LocalizedStringKey, _ symbol: String) -> some View {
         Label(title, systemImage: symbol).font(.subheadline.weight(.semibold))
     }
 
-    private func stat(_ title: String, _ value: String?) -> some View {
+    private func stat(_ title: LocalizedStringKey, _ value: String?) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(value ?? "—").font(.system(.body, design: .rounded).weight(.semibold))
             Text(title).font(.caption2).foregroundStyle(.secondary)
@@ -258,7 +267,7 @@ struct ToolboxView: View {
     }
 
     @ViewBuilder
-    private func toggle(_ title: String, _ help: String, _ value: Bool?, _ set: @escaping (Bool) -> Void) -> some View {
+    private func toggle(_ title: LocalizedStringKey, _ help: LocalizedStringKey, _ value: Bool?, _ set: @escaping (Bool) -> Void) -> some View {
         if let v = value {
             Toggle(isOn: Binding(get: { v }, set: set)) {
                 VStack(alignment: .leading, spacing: 1) {

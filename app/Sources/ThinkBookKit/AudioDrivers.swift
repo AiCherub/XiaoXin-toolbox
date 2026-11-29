@@ -121,41 +121,41 @@ public struct SpeakerStatus: Sendable {
 
     public var isWorking: Bool {
         alcLayout == 66 && kexts["as.vit9696.AppleALC"] != nil && kexts["cn.laobamac.SimpleHDA"] != nil
-            && amplifierStatus == "READY"
+            && ["READY", "PLAYING"].contains(amplifierStatus ?? "")
     }
 
     public var checks: [DriverCheck] {
         var c: [DriverCheck] = []
         switch codecSubsystem {
         case Self.supportedCodec?:
-            c.append(.init("Audio codec 17AA:38AB", "This laptop is supported", .ok))
+            c.append(.init(L("Audio codec %@", "17AA:38AB"), L("This laptop is supported"), .ok))
         case let v?:
-            c.append(.init(String(format: "Audio codec %04X:%04X", v >> 16, v & 0xFFFF),
-                           "Not supported: the amplifier tuning is only for 17AA:38AB", .missing))
+            c.append(.init(L("Audio codec %@", String(format: "%04X:%04X", v >> 16, v & 0xFFFF)),
+                           L("Not supported: the amplifier tuning is only for 17AA:38AB"), .missing))
         case nil:
-            c.append(.init("Audio codec ID unknown", "No HDA driver loaded yet. Check SUBSYS_38AB17AA in Windows Device Manager", .warning))
+            c.append(.init(L("Audio codec ID unknown"), L("No HDA driver loaded yet. Check SUBSYS_38AB17AA in Windows Device Manager"), .warning))
         }
         func kext(_ id: String, _ name: String) {
-            if let v = kexts[id] { c.append(.init(name, "Loaded, version \(v)", .ok)) }
-            else { c.append(.init(name, "Not loaded", .missing)) }
+            if let v = kexts[id] { c.append(.init(name, L("Loaded, version %@", v), .ok)) }
+            else { c.append(.init(name, L("Not loaded"), .missing)) }
         }
         kext("as.vit9696.Lilu", "Lilu")
         kext("as.vit9696.AppleALC", "AppleALC")
-        c.append(alcLayout == 66 ? .init("Layout 66", "AppleALC is using layout 66", .ok)
-                 : .init("Layout 66", alcLayout.map { "AppleALC is using layout \($0)" } ?? "Not active", .missing))
+        c.append(alcLayout == 66 ? .init(L("Layout 66"), L("AppleALC is using layout %ld", 66), .ok)
+                 : .init(L("Layout 66"), alcLayout.map { L("AppleALC is using layout %ld", $0) } ?? L("Not active"), .missing))
         kext("cn.laobamac.SimpleHDA", "SimpleHDA")
         kext("com.alexandred.VoodooI2C", "VoodooI2C")
-        kext("com.hoaugtr.CirrusAudioFixup", "Cirrus amplifier driver")
+        kext("com.hoaugtr.CirrusAudioFixup", L("Cirrus amplifier driver"))
         if let a = amplifierStatus {
-            c.append(.init("Amplifiers", "\(a)\(detectedAmps.map { ", \($0) found" } ?? "")",
-                           a == "READY" ? .ok : .warning))
+            c.append(.init(L("Amplifiers"), a + (detectedAmps.map { L(", %ld found", $0) } ?? ""),
+                           ["READY", "PLAYING"].contains(a) ? .ok : .warning))
         }
         if let cal = calibration {
-            c.append(.init("Calibration", cal.replacingOccurrences(of: "_", with: " ").lowercased(),
+            c.append(.init(L("Calibration"), cal.replacingOccurrences(of: "_", with: " ").lowercased(),
                            cal.hasPrefix("APPLIED") ? .ok : .warning))
         }
         if voodooHDALoaded {
-            c.append(.init("VoodooHDA is loaded", "It conflicts with this setup; the installer blocks it", .warning))
+            c.append(.init(L("VoodooHDA is loaded"), L("It conflicts with this setup; the installer blocks it"), .warning))
         }
         return c
     }
@@ -204,22 +204,22 @@ public struct MicStatus: Sendable {
     public var checks: [DriverCheck] {
         var c: [DriverCheck] = []
         switch isSupportedHardware {
-        case true?: c.append(.init("Intel audio 8086:51CA, 17AA:384D", "This laptop is supported", .ok))
-        case false?: c.append(.init(String(format: "Intel audio %04X, subsystem %04X", (hdefDevice ?? 0) & 0xFFFF,
-                                           (hdefSubsystem ?? 0) & 0xFFFF), "Not supported by this driver", .missing))
-        case nil: c.append(.init("Intel audio controller", "HDEF not found", .missing))
+        case true?: c.append(.init(L("Intel audio %@", "8086:51CA, 17AA:384D"), L("This laptop is supported"), .ok))
+        case false?: c.append(.init(L("Intel audio %@", String(format: "%04X, subsystem %04X", (hdefDevice ?? 0) & 0xFFFF,
+                                           (hdefSubsystem ?? 0) & 0xFFFF)), L("Not supported by this driver"), .missing))
+        case nil: c.append(.init(L("Intel audio controller"), L("HDEF not found"), .missing))
         }
-        c.append(kextInstalled ? .init("Driver installed", "/Library/Extensions", .ok)
-                 : .init("Driver installed", "Not installed", .missing))
-        c.append(loadedVersion.map { .init("Driver loaded", "Version \($0)", .ok) }
-                 ?? .init("Driver loaded", kextInstalled ? "Not loaded. Allow it in Privacy & Security, then restart" : "Not loaded",
+        c.append(kextInstalled ? .init(L("Driver installed"), "/Library/Extensions", .ok)
+                 : .init(L("Driver installed"), L("Not installed"), .missing))
+        c.append(loadedVersion.map { .init(L("Driver loaded"), L("Version %@", $0), .ok) }
+                 ?? .init(L("Driver loaded"), kextInstalled ? L("Not loaded. Allow it in Privacy & Security, then restart") : L("Not loaded"),
                           kextInstalled ? .warning : .missing))
-        c.append(autostartInstalled ? .init("Auto switch-on", "Turns the mic on about a minute after login", .ok)
-                 : .init("Auto switch-on", "Not set up", .missing))
+        c.append(autostartInstalled ? .init(L("Auto switch-on"), L("Turns the mic on about a minute after login"), .ok)
+                 : .init(L("Auto switch-on"), L("Not set up"), .missing))
         if loadedVersion != nil {
-            c.append(published ? .init("Microphone", phase?.contains("Capture") == true || phase?.contains("Active") == true
-                                           ? "Recording now" : "Available to apps", .ok)
-                     : .init("Microphone", "Not switched on yet", .warning))
+            c.append(published ? .init(L("Microphone"), phase?.contains("Capture") == true || phase?.contains("Active") == true
+                                           ? L("Recording now") : L("Available to apps"), .ok)
+                     : .init(L("Microphone"), L("Not switched on yet"), .warning))
         }
         return c
     }
@@ -241,8 +241,8 @@ public struct EFIPartition: Identifiable, Hashable, Sendable {
     }
 
     public var title: String {
-        "\(volumeName.isEmpty ? "EFI" : volumeName) (\(device), \(isInternal ? "internal" : "external"))"
-            + (isBootedFrom ? " — booted from" : "")
+        L("%@ (%@, %@)", volumeName.isEmpty ? "EFI" : volumeName, device, isInternal ? L("internal") : L("external"))
+            + (isBootedFrom ? L(" — booted from") : "")
     }
     public var configURL: URL? {
         mountPoint.map { URL(fileURLWithPath: $0).appendingPathComponent("EFI/OC/config.plist") }

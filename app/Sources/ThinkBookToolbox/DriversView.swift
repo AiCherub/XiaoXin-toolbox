@@ -32,7 +32,7 @@ final class DriversModel: ObservableObject {
     func perform(_ title: String, _ work: @escaping @Sendable (@escaping Log) throws -> Void,
                  then: (@MainActor () -> Void)? = nil) {
         busy = title; error = nil
-        log.append("▶︎ \(title)")
+        log.append("▶︎ " + title)
         let sink: Log = { line in Task { @MainActor [weak self] in self?.log.append(line) } }
         Task.detached {
             let failure: String?
@@ -49,7 +49,7 @@ final class DriversModel: ObservableObject {
     // Speakers
     func mount() {
         guard let dev = efi?.device else { return }
-        perform("Mount \(dev)") { try mountEFI(dev, log: $0) }
+        perform(L("Mount %@", dev)) { try mountEFI(dev, log: $0) }
     }
 
     func prepareSpeakers() {
@@ -57,28 +57,28 @@ final class DriversModel: ObservableObject {
         let hda = simpleHDA
         let result = Box<SpeakerInstaller.Prepared>()
         prepared = nil
-        perform("Prepare speaker install on \(efi.volumeName)") { log in
+        perform(L("Prepare speaker install on %@", efi.volumeName)) { log in
             result.value = try SpeakerInstaller.prepare(efi: efi, simpleHDA: hda, log: log)
         } then: { [weak self] in
             self?.prepared = result.value
             if let r = result.value {
                 self?.log.append(r.changes.isEmpty && r.kextsToCopy.isEmpty
-                                 ? "Nothing to change: this EFI already has the speaker setup."
-                                 : "Ready. Review the changes, then click Install.")
+                                 ? L("Nothing to change: this EFI already has the speaker setup.")
+                                 : L("Ready. Review the changes, then click Install."))
             }
         }
     }
 
     func applySpeakers() {
         guard let p = prepared else { return }
-        perform("Install speaker drivers") { try SpeakerInstaller.apply(p, log: $0) } then: { [weak self] in
+        perform(L("Install speaker drivers")) { try SpeakerInstaller.apply(p, log: $0) } then: { [weak self] in
             self?.prepared = nil
         }
     }
 
     func chooseSimpleHDA() {
         let panel = NSOpenPanel()
-        panel.title = "Choose SimpleHDA.kext"
+        panel.title = L("Choose SimpleHDA.kext")
         panel.canChooseDirectories = true
         panel.canChooseFiles = true
         panel.treatsFilePackagesAsDirectories = false
@@ -88,10 +88,10 @@ final class DriversModel: ObservableObject {
     }
 
     // Microphone
-    func installMic() { perform("Install microphone driver") { try MicInstaller.install(log: $0) } }
-    func installAutostart() { perform("Set up auto switch-on") { try MicInstaller.installAutostart(log: $0) } }
-    func removeAutostart() { perform("Remove auto switch-on") { try MicInstaller.removeAutostart(log: $0) } }
-    func switchMicOn() { perform("Switch microphone on") { try MicInstaller.switchOn(log: $0) } }
+    func installMic() { perform(L("Install microphone driver")) { try MicInstaller.install(log: $0) } }
+    func installAutostart() { perform(L("Set up auto switch-on")) { try MicInstaller.installAutostart(log: $0) } }
+    func removeAutostart() { perform(L("Remove auto switch-on")) { try MicInstaller.removeAutostart(log: $0) } }
+    func switchMicOn() { perform(L("Switch microphone on")) { try MicInstaller.switchOn(log: $0) } }
 }
 
 struct DriversView: View {
@@ -121,7 +121,7 @@ struct DriversView: View {
 
     private var speakersCard: some View {
         card("Speakers", "speaker.wave.3.fill", working: model.speakers.isWorking,
-             repo: SpeakerInstaller.repo, checks: model.speakers.checks) {
+             checks: model.speakers.checks) {
             Text("Installs into your OpenCore EFI: AppleALC (layout 66), the Cirrus amplifier driver, the I2C7 match and SimpleHDA, in the order the README requires. Your config.plist is backed up first.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
 
@@ -180,7 +180,7 @@ struct DriversView: View {
 
     private var micCard: some View {
         card("Internal microphone", "mic.fill", working: model.mic.isWorking,
-             repo: MicInstaller.repo, checks: model.mic.checks) {
+             checks: model.mic.checks) {
             Text("Builds the driver from source on this Mac (needs Xcode Command Line Tools), installs it to /Library/Extensions and sets up the login service that switches the mic on. macOS will ask you to allow it and restart.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack {
@@ -208,13 +208,13 @@ struct DriversView: View {
 
     // MARK: Pieces
 
-    private func card<Actions: View>(_ title: String, _ symbol: String, working: Bool, repo: String,
+    private func card<Actions: View>(_ title: LocalizedStringKey, _ symbol: String, working: Bool,
                                      checks: [DriverCheck], @ViewBuilder actions: () -> Actions) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Label(title, systemImage: symbol).font(.headline)
                 Spacer()
-                Text(working ? "Working" : "Not set up")
+                (working ? Text("Working") : Text("Not set up"))
                     .font(.caption.weight(.semibold))
                     .padding(.horizontal, 8).padding(.vertical, 3)
                     .background((working ? Color.green : Color.orange).opacity(0.2), in: Capsule())
@@ -232,8 +232,6 @@ struct DriversView: View {
             Divider()
             actions()
             Spacer(minLength: 0)
-            Link("github.com/pandariayu/\(repo)", destination: URL(string: "https://github.com/pandariayu/\(repo)")!)
-                .font(.caption)
         }
         .padding(14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

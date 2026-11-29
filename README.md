@@ -16,6 +16,8 @@ macOS Tahoe through OpenCore.
 | Speaker tuning with Dynamic / Movie / Music / Game / Voice modes | Audio → Dolby Atmos |
 | Battery charge, health, cycles, temperature, watts | Battery → Details |
 
+The app is in English and Simplified Chinese (简体中文). It follows your macOS language, or pick one for this app only under System Settings → General → Language & Region → Applications.
+
 Plus a **Drivers** window (menu → *Drivers…*) that checks and installs the two companion
 audio drivers for this laptop:
 

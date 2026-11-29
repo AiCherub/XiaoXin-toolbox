@@ -17,15 +17,15 @@ public enum VPCError: Error, CustomStringConvertible {
     public var description: String {
         switch self {
         case .driverNotLoaded:
-            return "ThinkBookVPC.kext is not loaded (or the VPC2004 ACPI device is not exposed)."
+            return L("ThinkBookVPC.kext is not loaded (or the VPC2004 ACPI device is not exposed).")
         case .openFailed(let kr):
-            return "Could not open the driver (\(hex(kr))). Your macOS account must be an administrator."
+            return L("Could not open the driver (%@). Your macOS account must be an administrator.", hex(kr))
         case .callFailed(let m, let arg, let kr):
-            if kr == IOErr.unsupported { return "\(m.name) is not implemented by this firmware." }
-            if kr == IOErr.badArgument { return "\(m.name)(\(hex(arg))) was refused by the driver whitelist." }
-            return "\(m.name)(\(hex(arg))) failed (\(hex(kr)))."
+            if kr == IOErr.unsupported { return L("%@ is not implemented by this firmware.", m.name) }
+            if kr == IOErr.badArgument { return L("%@(%@) was refused by the driver whitelist.", m.name, hex(arg)) }
+            return L("%@(%@) failed (%@).", m.name, hex(arg), hex(kr))
         case .unsupported(let what):
-            return "\(what) is not supported on this machine."
+            return L("%@ is not supported on this machine.", what)
         }
     }
 }

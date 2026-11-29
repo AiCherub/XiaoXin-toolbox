@@ -52,7 +52,7 @@ public enum Shell {
 
         let text = String(decoding: output, as: UTF8.self)
         guard p.terminationStatus == 0 else {
-            throw ShellError("\((executable as NSString).lastPathComponent) failed (exit \(p.terminationStatus))", output: text)
+            throw ShellError(L("%@ failed (exit %ld)", (executable as NSString).lastPathComponent, Int(p.terminationStatus)), output: text)
         }
         return text
     }
@@ -80,8 +80,8 @@ public enum Shell {
         } catch let e as ShellError {
             // osascript reports the script's output (or "User canceled") on failure
             e.output.replacingOccurrences(of: "\r", with: "\n").split(separator: "\n").forEach { onLine?(String($0)) }
-            if e.output.contains("-128") { throw ShellError("Cancelled at the password prompt.") }
-            throw ShellError("The administrator step failed. See the log.")
+            if e.output.contains("-128") { throw ShellError(L("Cancelled at the password prompt.")) }
+            throw ShellError(L("The administrator step failed. See the log."))
         }
     }
 

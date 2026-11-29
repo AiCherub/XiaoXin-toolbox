@@ -127,7 +127,7 @@ final class ToolboxModel: ObservableObject {
         do {
             if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
         } catch {
-            lastError = "Launch at login: \(error.localizedDescription)"
+            lastError = L("Launch at login: %@", error.localizedDescription)
         }
         launchAtLogin = SMAppService.mainApp.status == .enabled
     }

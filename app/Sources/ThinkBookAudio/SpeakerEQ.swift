@@ -2,6 +2,10 @@ import Foundation
 import CoreAudio
 import CSpeakerDSP
 
+/// UI text from the app bundle's Localizable.strings (same lookup as ThinkBookKit's L()).
+func L(_ key: String) -> String { Bundle.main.localizedString(forKey: key, value: key, table: nil) }
+func L(_ key: String, _ args: CVarArg...) -> String { String(format: L(key), locale: Locale.current, arguments: args) }
+
 // Speaker tuning: a macOS stand-in for the Windows Dolby processing on this laptop's speakers.
 //
 //   all apps ──► (system output) ── muted while tapped
@@ -16,7 +20,7 @@ import CSpeakerDSP
 public enum SpeakerProfile: String, CaseIterable, Identifiable, Sendable {
     case dynamic, movie, music, game, voice
     public var id: String { rawValue }
-    public var title: String { rawValue.capitalized }
+    public var title: String { L(rawValue.capitalized) }
     public var symbol: String {
         switch self {
         case .dynamic: return "waveform"
@@ -38,12 +42,12 @@ public enum SpeakerEQStatus: Equatable, Sendable {
 
     public var text: String {
         switch self {
-        case .off: return "Off"
-        case .running(let d, let sr): return "On: \(d), \(Int(sr / 1000)) kHz"
-        case .waiting(let why): return "Paused: \(why)"
+        case .off: return L("Off")
+        case .running(let d, let sr): return L("On: %@, %ld kHz", d, Int(sr / 1000))
+        case .waiting(let why): return L("Paused: %@", L(why))
         case .failed(let why): return why
-        case .unsupported: return "Needs macOS 14.2 or newer"
-        case .needsPermission: return "System Audio Recording is not allowed for this version of the app. Click Ask again, then Allow. (If the switch in System Settings already looks on, it belongs to an older version.)"
+        case .unsupported: return L("Needs macOS 14.2 or newer")
+        case .needsPermission: return L("System Audio Recording is not allowed for this version of the app. Click Ask again, then Allow. (If the switch in System Settings already looks on, it belongs to an older version.)")
         }
     }
 }
@@ -102,7 +106,7 @@ public final class SpeakerEQ {
             status = .running(device: CA.name(dev) ?? "Speakers", sampleRate: s.sampleRate)
         } catch {
             teardown()
-            status = .failed("Could not start: \(error)")
+            status = .failed(L("Could not start: %@", "\(error)"))
         }
     }
 

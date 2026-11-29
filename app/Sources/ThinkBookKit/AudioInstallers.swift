@@ -16,21 +16,21 @@ func download(_ repo: String, commit: String, into dir: URL, log: Log) throws ->
     try? fm.removeItem(at: dir)
     try fm.createDirectory(at: dir, withIntermediateDirectories: true)
     let zip = dir.appendingPathComponent("source.zip")
-    log("Downloading \(repo) @ \(commit.prefix(7))…")
+    log(L("Downloading %@ @ %@…", repo, String(commit.prefix(7))))
     try Shell.run("/usr/bin/curl", ["-fsSL", "--retry", "2", "-o", zip.path,
                                     "https://codeload.github.com/pandariayu/\(repo)/zip/\(commit)"])
     try Shell.run("/usr/bin/ditto", ["-x", "-k", zip.path, dir.path])
     let root = dir.appendingPathComponent("\(repo)-\(commit)")
-    guard fm.fileExists(atPath: root.path) else { throw ShellError("Unexpected archive layout") }
+    guard fm.fileExists(atPath: root.path) else { throw ShellError(L("Unexpected archive layout")) }
     return root
 }
 
 func verify(_ root: URL, _ hashes: [String: String], log: Log) throws {
     for (path, want) in hashes.sorted(by: { $0.key < $1.key }) {
         let got = try sha256(root.appendingPathComponent(path))
-        guard got == want else { throw ShellError("Hash mismatch for \(path); refusing to install.") }
+        guard got == want else { throw ShellError(L("Hash mismatch for %@; refusing to install.", path)) }
     }
-    log("Verified \(hashes.count) files against pinned SHA-256 hashes.")
+    log(L("Verified %ld files against pinned SHA-256 hashes.", hashes.count))
 }
 
 func workDir(_ name: String) -> URL {
@@ -93,28 +93,28 @@ public enum SpeakerInstaller {
         func enabled(_ i: Int) -> Bool { add[i]["Enabled"] as? Bool ?? false }
 
         guard let lilu = index("Lilu.kext"), enabled(lilu) else {
-            throw ShellError("Lilu.kext is not enabled in this config. Install Lilu first.")
+            throw ShellError(L("Lilu.kext is not enabled in this config. Install Lilu first."))
         }
         guard let voodoo = index("VoodooI2C.kext"), enabled(voodoo) else {
-            throw ShellError("VoodooI2C.kext is not enabled in this config. Install VoodooI2C 2.9.1 first.")
+            throw ShellError(L("VoodooI2C.kext is not enabled in this config. Install VoodooI2C 2.9.1 first."))
         }
 
         /// Makes sure `entry` exists, is enabled and sits after `anchor`.
         func ensure(_ entry: [String: Any], after anchor: String?) {
             let name = entry["BundlePath"] as! String
             if let i = index(name) {
-                if !enabled(i) { add[i]["Enabled"] = true; changes.append("Enable \(name)") }
+                if !enabled(i) { add[i]["Enabled"] = true; changes.append(L("Enable %@", name)) }
                 if let anchor, let a = index(anchor), i < a {
                     let e = add.remove(at: i)
                     add.insert(e, at: index(anchor)! + 1)
-                    changes.append("Move \(name) after \(anchor)")
+                    changes.append(L("Move %@ after %@", name, anchor))
                 }
             } else if let anchor, let a = index(anchor) {
                 add.insert(entry, at: a + 1)
-                changes.append("Add \(name) after \(anchor)")
+                changes.append(L("Add %@ after %@", name, anchor))
             } else {
                 add.append(entry)
-                changes.append("Add \(name) at the end")
+                changes.append(L("Add %@ at the end", name))
             }
         }
         ensure(appleALC, after: "Lilu.kext")
@@ -123,23 +123,23 @@ public enum SpeakerInstaller {
         // Cirrus must come after every VoodooI2C entry; last is fine.
         let lastVoodoo = add.lastIndex { ($0["BundlePath"] as? String ?? "").contains("VoodooI2C") } ?? voodoo
         if let i = index("ThinkBookCirrusInit.kext"), i < lastVoodoo {
-            add.append(add.remove(at: i)); changes.append("Move ThinkBookCirrusInit.kext to the end")
+            add.append(add.remove(at: i)); changes.append(L("Move %@ to the end", "ThinkBookCirrusInit.kext"))
         }
         ensure(cirrus, after: nil)
 
         for i in add.indices where (add[i]["BundlePath"] as? String ?? "").contains("VoodooHDA") && enabled(i) {
-            add[i]["Enabled"] = false; changes.append("Disable \(add[i]["BundlePath"]!)")
+            add[i]["Enabled"] = false; changes.append(L("Disable %@", "\(add[i]["BundlePath"]!)"))
         }
         kernel["Add"] = add
 
         var block = kernel["Block"] as? [[String: Any]] ?? []
         if let i = block.firstIndex(where: { ($0["Identifier"] as? String) == "org.voodoo.driver.VoodooHDA" }) {
-            if !(block[i]["Enabled"] as? Bool ?? false) { block[i]["Enabled"] = true; changes.append("Enable the VoodooHDA block") }
+            if !(block[i]["Enabled"] as? Bool ?? false) { block[i]["Enabled"] = true; changes.append(L("Enable the VoodooHDA block")) }
         } else {
             block.append(["Arch": "x86_64", "Comment": "Block VoodooHDA (ThinkBook Toolbox speakers)", "Enabled": true,
                           "Identifier": "org.voodoo.driver.VoodooHDA", "MaxKernel": "", "MinKernel": "25.0.0",
                           "Strategy": "Exclude"])
-            changes.append("Block VoodooHDA")
+            changes.append(L("Block VoodooHDA"))
         }
         kernel["Block"] = block
         config["Kernel"] = kernel
@@ -150,7 +150,7 @@ public enum SpeakerInstaller {
         var dpAdd = dp["Add"] as? [String: Any] ?? [:]
         var hdef = dpAdd[hdefPath] as? [String: Any] ?? [:]
         if hdef["layout-id"] as? Data != layout66 {
-            hdef["layout-id"] = layout66; changes.append("Set HDEF layout-id to 66")
+            hdef["layout-id"] = layout66; changes.append(L("Set HDEF layout-id to 66"))
         }
         dpAdd[hdefPath] = hdef; dp["Add"] = dpAdd; config["DeviceProperties"] = dp
 
@@ -160,7 +160,7 @@ public enum SpeakerInstaller {
             let kept = args.split(separator: " ").filter { !$0.hasPrefix("alcid=") }.joined(separator: " ")
             if kept != args {
                 vars["boot-args"] = kept; nvAdd[guid] = vars; nv["Add"] = nvAdd; config["NVRAM"] = nv
-                changes.append("Remove alcid= from boot-args")
+                changes.append(L("Remove alcid= from boot-args"))
             }
         }
         return Plan(config: config, changes: changes)
@@ -178,13 +178,13 @@ public enum SpeakerInstaller {
     /// Downloads, verifies and stages everything, and backs up the current config + kexts.
     /// Writes nothing to the EFI.
     public static func prepare(efi: EFIPartition, simpleHDA: URL?, log: @escaping Log) throws -> Prepared {
-        guard let configURL = efi.configURL, let mount = efi.mountPoint else { throw ShellError("Mount the EFI first.") }
+        guard let configURL = efi.configURL, let mount = efi.mountPoint else { throw ShellError(L("Mount the EFI first.")) }
         let fm = FileManager.default
         let kextsDir = URL(fileURLWithPath: mount).appendingPathComponent("EFI/OC/Kexts")
         let configData = try Data(contentsOf: configURL)
         let originalHash = SHA256.hash(data: configData).map { String(format: "%02x", $0) }.joined()
         guard let config = try PropertyListSerialization.propertyList(from: configData, format: nil) as? [String: Any]
-        else { throw ShellError("config.plist is not a dictionary") }
+        else { throw ShellError(L("config.plist is not a dictionary")) }
 
         let work = workDir("speakers")
         let src = try download(repo, commit: commit, into: work.appendingPathComponent("download"), log: log)
@@ -206,7 +206,7 @@ public enum SpeakerInstaller {
         var toCopy: [String] = []
         for k in repoKexts {
             let from = src.appendingPathComponent("EFI/OC/Kexts/\(k)")
-            if same(from, kextsDir.appendingPathComponent(k)) { log("\(k): already up to date"); continue }
+            if same(from, kextsDir.appendingPathComponent(k)) { log(L("%@: already up to date", k)); continue }
             try fm.copyItem(at: from, to: stage.appendingPathComponent("kexts/\(k)"))
             toCopy.append(k)
         }
@@ -214,13 +214,13 @@ public enum SpeakerInstaller {
         let existing = kextsDir.appendingPathComponent("SimpleHDA.kext")
         if let simpleHDA {
             let id = NSDictionary(contentsOf: simpleHDA.appendingPathComponent("Contents/Info.plist"))?["CFBundleIdentifier"] as? String
-            guard id == "cn.laobamac.SimpleHDA" else { throw ShellError("That is not SimpleHDA.kext (bundle id \(id ?? "missing")).") }
+            guard id == "cn.laobamac.SimpleHDA" else { throw ShellError(L("That is not SimpleHDA.kext (bundle id %@).", id ?? "missing")) }
             if !same(simpleHDA, existing) {
                 try fm.copyItem(at: simpleHDA, to: stage.appendingPathComponent("kexts/SimpleHDA.kext"))
                 toCopy.append("SimpleHDA.kext")
             }
         } else if !fm.fileExists(atPath: existing.path) {
-            throw ShellError("SimpleHDA.kext is needed. Download SimpleHDA for Tahoe 1.0.2, unzip it, then choose SimpleHDA.kext.")
+            throw ShellError(L("SimpleHDA.kext is needed. Download SimpleHDA for Tahoe 1.0.2, unzip it, then choose SimpleHDA.kext."))
         }
 
         let plan = try plan(config)
@@ -239,7 +239,7 @@ public enum SpeakerInstaller {
         for k in toCopy where fm.fileExists(atPath: kextsDir.appendingPathComponent(k).path) {
             try fm.copyItem(at: kextsDir.appendingPathComponent(k), to: backup.appendingPathComponent(k))
         }
-        log("Backed up config.plist\(toCopy.isEmpty ? "" : " and the kexts being replaced") to \(backup.path)")
+        log(toCopy.isEmpty ? L("Backed up config.plist to %@", backup.path) : L("Backed up config.plist and the kexts being replaced to %@", backup.path))
 
         return Prepared(efi: efi, stage: stage, originalHash: originalHash, changes: plan.changes,
                         kextsToCopy: toCopy, backup: backup)
@@ -268,11 +268,11 @@ public enum SpeakerInstaller {
     """#
 
     public static func apply(_ p: Prepared, log: @escaping Log) throws {
-        guard let mount = p.efi.mountPoint else { throw ShellError("EFI is not mounted") }
+        guard let mount = p.efi.mountPoint else { throw ShellError(L("EFI is not mounted")) }
         try Shell.runAsAdmin(script: applyScript, arguments: [mount, p.stage.path, p.originalHash],
                              prompt: "ThinkBook Toolbox will install the speaker drivers to \(p.efi.volumeName).",
                              onLine: log)
-        log("Done. Restart from this EFI, then pick Internal Speakers in Sound settings (start at low volume).")
+        log(L("Done. Restart from this EFI, then pick Internal Speakers in Sound settings (start at low volume)."))
     }
 }
 
@@ -310,20 +310,20 @@ public enum MicInstaller {
     /// Download → build locally (as the README intends) → install driver + auto switch-on.
     public static func install(log: @escaping Log) throws {
         let status = MicStatus.read()
-        guard status.isSupportedHardware == true else { throw ShellError("This laptop's audio controller is not supported by the mic driver.") }
-        guard !status.kextInstalled else { throw ShellError("The mic driver is already installed.") }
+        guard status.isSupportedHardware == true else { throw ShellError(L("This laptop's audio controller is not supported by the mic driver.")) }
+        guard !status.kextInstalled else { throw ShellError(L("The mic driver is already installed.")) }
         guard hasCommandLineTools() else {
             _ = try? Shell.run("/usr/bin/xcode-select", ["--install"])
-            throw ShellError("Xcode Command Line Tools are needed to build the driver. Install them from the dialog, then try again.")
+            throw ShellError(L("Xcode Command Line Tools are needed to build the driver. Install them from the dialog, then try again."))
         }
         let src = try fetch(log: log)
-        log("Fetching checksum-verified SOF firmware and MacKernelSDK…")
+        log(L("Fetching checksum-verified SOF firmware and MacKernelSDK…"))
         try Shell.run("/usr/bin/python3", ["tools/fetch-dependencies.py"], cwd: src, onLine: log)
-        log("Building the driver (nothing is installed by this step)…")
+        log(L("Building the driver (nothing is installed by this step)…"))
         try Shell.run("/bin/bash", ["Build.command"], cwd: src, onLine: log)
         try runRootScript(src, ["thinkbook/install-driver.sh", "thinkbook/install-autostart.sh"],
                           prompt: "ThinkBook Toolbox will install the internal microphone driver.", log: log)
-        log("Next: if macOS asks, open System Settings › Privacy & Security, click Allow, then restart.")
+        log(L("Next: if macOS asks, open System Settings › Privacy & Security, click Allow, then restart."))
     }
 
     public static func installAutostart(log: @escaping Log) throws {
