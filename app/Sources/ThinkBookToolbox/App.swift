@@ -104,7 +104,9 @@ struct ToolboxView: View {
         HStack {
             Text("ThinkBook Toolbox").font(.headline)
             Spacer()
-            Circle().fill(model.isConnected ? .green : .orange).frame(width: 8, height: 8)
+            // App version. (A missing driver is already shown as an orange warning below the header.)
+            Text(verbatim: "v" + (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"))
+                .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                 .help(model.isConnected ? L("Driver connected") : L("Driver not connected"))
         }
     }
