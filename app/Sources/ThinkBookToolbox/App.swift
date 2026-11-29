@@ -174,6 +174,14 @@ struct ToolboxView: View {
                     .font(.caption)
                     .foregroundStyle(statusColor(model.speakerStatus))
                     .fixedSize(horizontal: false, vertical: true)
+                if model.speakerStatus == .needsPermission {
+                    HStack {
+                        Button("Ask again", action: model.askSpeakerPermissionAgain)
+                        Button("Open Settings") {
+                            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AudioCapture")!)
+                        }
+                    }
+                }
             }
         } title: { sectionTitle("Sound", "hifispeaker.2") }
     }
@@ -182,7 +190,7 @@ struct ToolboxView: View {
         switch s {
         case .running: return .secondary
         case .waiting, .off: return .secondary
-        case .failed, .unsupported: return .orange
+        case .failed, .unsupported, .needsPermission: return .orange
         }
     }
 

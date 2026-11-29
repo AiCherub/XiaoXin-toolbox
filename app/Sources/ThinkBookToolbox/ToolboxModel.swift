@@ -55,6 +55,7 @@ final class ToolboxModel: ObservableObject {
     // MARK: Speaker tuning (Dolby replacement)
 
     private let speakerEQ = SpeakerEQ()
+    func askSpeakerPermissionAgain() { speakerEQ.askPermissionAgain() }
     @Published private(set) var speakerStatus: SpeakerEQStatus = .off
     @Published var speakerTuning = false {
         didSet {

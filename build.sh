@@ -41,14 +41,17 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 	<key>CFBundleIdentifier</key><string>local.thinkbook.Toolbox</string>
 	<key>CFBundleName</key><string>ThinkBook Toolbox</string>
 	<key>CFBundlePackageType</key><string>APPL</string>
-	<key>CFBundleShortVersionString</key><string>1.3.1</string>
-	<key>CFBundleVersion</key><string>6</string>
+	<key>CFBundleShortVersionString</key><string>1.3.2</string>
+	<key>CFBundleVersion</key><string>7</string>
 	<key>NSAudioCaptureUsageDescription</key><string>Speaker tuning passes system audio through the ThinkBook speaker EQ before it reaches the built-in speakers. Nothing is recorded or saved.</string>
 	<key>LSMinimumSystemVersion</key><string>13.0</string>
 	<key>LSUIElement</key><true/>
 </dict>
 </plist>
 PLIST
-codesign -f -s - "$APP"
+# Ad-hoc signatures change with every build, and macOS ties privacy permissions (System Audio
+# Recording for speaker tuning) to the signature's requirement. Requiring only the bundle id keeps
+# the permission across updates.
+codesign -f -s - -r='designated => identifier "local.thinkbook.Toolbox"' "$APP"
 codesign -f -s - dist/tbctl
 echo "Done: $(ls dist)"

@@ -60,7 +60,7 @@ For the ThinkBook 16p G4 IRH (21J8) running macOS through OpenCore.
      PrtSc opens the screenshot toolbar. F10 takes over the Cmd+Shift+S shortcut.
    - Speaker tuning (Sound section): Lenovo's Dolby speaker EQ with Dynamic / Movie /
      Music / Game / Voice modes. Needs macOS 14.2+ and asks once for System Audio
-     Recording (each update asks again). Audio is processed live, never recorded.
+     Recording; if it says it isn't allowed, click Ask again. Audio is processed live, never recorded.
    - Open the menu bar icon > Drivers... to check and install the companion
      speaker and internal-microphone drivers for this laptop.
 

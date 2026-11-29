@@ -34,6 +34,7 @@ public enum SpeakerEQStatus: Equatable, Sendable {
     case waiting(String)           // enabled, but not on the speakers right now
     case failed(String)
     case unsupported               // macOS older than 14.2
+    case needsPermission           // System Audio Recording is off (or was granted to an older build)
 
     public var text: String {
         switch self {
@@ -42,6 +43,7 @@ public enum SpeakerEQStatus: Equatable, Sendable {
         case .waiting(let why): return "Paused: \(why)"
         case .failed(let why): return why
         case .unsupported: return "Needs macOS 14.2 or newer"
+        case .needsPermission: return "System Audio Recording is not allowed for this version of the app. Click Ask again, then Allow. (If the switch in System Settings already looks on, it belongs to an older version.)"
         }
     }
 }
@@ -80,7 +82,7 @@ public final class SpeakerEQ {
         case .authorized: break
         case .denied:
             teardown()
-            status = .failed("Allow ThinkBook Toolbox under System Settings → Privacy & Security → Screen & System Audio Recording → System Audio Recording Only, then turn tuning off and on.")
+            status = .needsPermission
             return
         case .unknown:
             teardown()
@@ -102,6 +104,14 @@ public final class SpeakerEQ {
             teardown()
             status = .failed("Could not start: \(error)")
         }
+    }
+
+    /// Clears the stored System Audio Recording decision and asks again. Needed when the
+    /// permission was given to an older build: System Settings then shows it as on, but macOS
+    /// reports "denied" to this build and never shows the prompt by itself.
+    public func askPermissionAgain() {
+        AudioCapturePermission.reset()
+        reconcile()
     }
 
     /// Why this device should not get the speaker tuning, or nil if it should.
@@ -398,6 +408,15 @@ enum AudioCapturePermission {
     }
 
     private static var requesting = false
+
+    /// Forgets this app's decision (no admin rights needed for your own app's entry).
+    static func reset() {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/tccutil")
+        p.arguments = ["reset", "AudioCapture", Bundle.main.bundleIdentifier ?? "local.thinkbook.Toolbox"]
+        try? p.run()
+        p.waitUntilExit()
+    }
 
     /// Shows the macOS prompt once; calls back on the main actor.
     @MainActor static func request(_ done: @escaping @MainActor (Bool) -> Void) {
