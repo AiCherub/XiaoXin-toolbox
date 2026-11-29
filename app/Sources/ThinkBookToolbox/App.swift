@@ -168,9 +168,12 @@ struct ToolboxView: View {
 
     private var soundSection: some View {
         card {
-            toggle("Speaker tuning", "Lenovo's Dolby speaker EQ, boost and bass protection",
+            toggle("Speaker tuning", model.speakerOutputIsBuiltIn
+                        ? "Lenovo's Dolby speaker EQ, boost and bass protection"
+                        : "Only for the built-in speakers. Switch the output back to use it.",
                    model.speakerTuning, { model.speakerTuning = $0 })
-            if model.speakerTuning {
+                .disabled(!model.speakerOutputIsBuiltIn)
+            if model.speakerTuning && model.speakerOutputIsBuiltIn {
                 HStack(spacing: 6) {
                     ForEach(SpeakerProfile.allCases) { p in
                         Button { model.speakerProfile = p } label: {

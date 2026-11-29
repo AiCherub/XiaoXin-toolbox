@@ -145,8 +145,9 @@ rebuilds it: menu → **Sound** → *Speaker tuning*, then pick a mode.
   the Sound section shows **Ask again**: click it, then Allow. From 1.3.2 the permission carries
   over to later updates. Coming from 1.3.0 or 1.3.1 you need to click Ask again once, even if the
   switch in System Settings already looks on, because that switch belongs to the older version.
-- Only runs on the built-in output, and pauses when headphones are plugged in or another
-  output (Bluetooth, HDMI, USB) is selected. The status line under the modes says which.
+- Only runs on the built-in speakers. With headphones plugged in or another output (Bluetooth,
+  HDMI, USB) selected, the switch is greyed out and the modes are hidden; it keeps its setting and
+  carries on when you switch back to the built-in speakers.
 - Nothing is installed in macOS. It works through a Core Audio process tap, and quitting the app
   returns audio to normal straight away.
 - Not reproduced: Dolby's Atmos virtualizer. The volume leveler and dialog enhancer are

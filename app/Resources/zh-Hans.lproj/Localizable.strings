@@ -182,3 +182,4 @@
 "Temperature" = "温度";
 "Fans" = "风扇";
 "Power mode, temperatures, fans and speaker tuning at a glance." = "一眼查看性能模式、温度、风扇和扬声器调校。";
+"Only for the built-in speakers. Switch the output back to use it." = "仅适用于内建扬声器。切回内建扬声器后即可使用。";

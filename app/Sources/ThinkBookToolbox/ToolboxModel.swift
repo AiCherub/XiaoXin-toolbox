@@ -51,6 +51,8 @@ final class ToolboxModel: ObservableObject {
         speakerProfile = SpeakerProfile(rawValue: UserDefaults.standard.string(forKey: "speakerProfile") ?? "") ?? .dynamic
         speakerEQ.profile = speakerProfile
         speakerEQ.onStatus = { [weak self] s in self?.speakerStatus = s }
+        speakerOutputIsBuiltIn = speakerEQ.outputIsBuiltInSpeakers
+        speakerEQ.onOutputChange = { [weak self] v in self?.speakerOutputIsBuiltIn = v }
         speakerTuning = UserDefaults.standard.bool(forKey: "speakerTuning")
         speakerEQ.setEnabled(speakerTuning)   // didSet does not run inside init
     }
@@ -60,6 +62,8 @@ final class ToolboxModel: ObservableObject {
     private let speakerEQ = SpeakerEQ()
     func askSpeakerPermissionAgain() { speakerEQ.askPermissionAgain() }
     @Published private(set) var speakerStatus: SpeakerEQStatus = .off
+    /// The tuning switch is greyed out on any other output (it keeps its on/off setting).
+    @Published private(set) var speakerOutputIsBuiltIn = true
     @Published var speakerTuning = false {
         didSet {
             UserDefaults.standard.set(speakerTuning, forKey: "speakerTuning")

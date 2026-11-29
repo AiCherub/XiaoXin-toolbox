@@ -63,21 +63,39 @@ public final class SpeakerEQ {
     private var listeners: [(AudioObjectID, AudioObjectPropertyAddress, AudioObjectPropertyListenerBlock)] = []
     private var watchedDevice: AudioObjectID = 0
 
-    public init() {}
+    /// True while sound goes to the built-in speakers (not headphones, Bluetooth, HDMI, USB…).
+    /// Kept up to date even while tuning is off, so the UI can grey out the switch.
+    public private(set) var outputIsBuiltInSpeakers = true {
+        didSet { if outputIsBuiltInSpeakers != oldValue { onOutputChange?(outputIsBuiltInSpeakers) } }
+    }
+    public var onOutputChange: ((Bool) -> Void)?
+
+    public init() {
+        // Always watch the default output (cheap), whether or not tuning is on.
+        installSystemListener()
+        updateOutput()
+    }
 
     public func setEnabled(_ on: Bool) {
         enabled = on
-        if on { installSystemListener() } else { removeListeners() }
         reconcile()
+    }
+
+    @discardableResult
+    private func updateOutput() -> AudioObjectID? {
+        let dev = CA.defaultOutputDevice()
+        if let dev { watchDevice(dev) }
+        outputIsBuiltInSpeakers = dev.map { Self.unsuitable($0) == nil } ?? false
+        return dev
     }
 
     /// Re-checks the output device and starts, stops or rebuilds the tap to match.
     public func reconcile() {
+        let current = updateOutput()
         guard enabled else { teardown(); status = .off; return }
         guard #available(macOS 14.2, *) else { status = .unsupported; return }
 
-        guard let dev = CA.defaultOutputDevice() else { teardown(); status = .waiting("no output device"); return }
-        watchDevice(dev)
+        guard let dev = current else { teardown(); status = .waiting("no output device"); return }
         if let why = Self.unsuitable(dev) { teardown(); status = .waiting(why); return }
 
         // The tap mutes every app and, without System Audio Recording permission, hands back
