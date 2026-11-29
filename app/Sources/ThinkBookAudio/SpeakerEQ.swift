@@ -74,6 +74,21 @@ public final class SpeakerEQ {
         watchDevice(dev)
         if let why = Self.unsuitable(dev) { teardown(); status = .waiting(why); return }
 
+        // The tap mutes every app and, without System Audio Recording permission, hands back
+        // silence. So never build it until the permission is granted.
+        switch AudioCapturePermission.status {
+        case .authorized: break
+        case .denied:
+            teardown()
+            status = .failed("Allow ThinkBook Toolbox under System Settings → Privacy & Security → Screen & System Audio Recording → System Audio Recording Only, then turn tuning off and on.")
+            return
+        case .unknown:
+            teardown()
+            status = .waiting("asking for System Audio Recording permission")
+            AudioCapturePermission.request { [weak self] _ in self?.reconcile() }
+            return
+        }
+
         let rate = CA.nominalRate(dev)
         if let s = session as? TapSession, s.outputDevice == dev, s.sampleRate == rate { return }
         teardown()
@@ -356,5 +371,41 @@ enum CA {
         let u = UInt32(bitPattern: s)
         let chars = [24, 16, 8, 0].map { Character(UnicodeScalar(UInt8((u >> UInt32($0)) & 0xFF))) }
         return chars.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == " ") }) ? "'\(String(chars))'" : "\(s)"
+    }
+}
+
+// MARK: - System Audio Recording permission (kTCCServiceAudioCapture)
+
+/// There is no public API to check or request this permission, and creating a tap does not
+/// reliably show the prompt (a denied tap just returns silence). TCC's own preflight/request
+/// calls do, so they are loaded at runtime; if they ever disappear we assume "authorized"
+/// and fall back to the tap's own behaviour.
+enum AudioCapturePermission {
+    enum Status { case authorized, denied, unknown }
+
+    private typealias Preflight = @convention(c) (CFString, CFDictionary?) -> Int32
+    private typealias Request = @convention(c) (CFString, CFDictionary?, @escaping @convention(block) (Bool) -> Void) -> Void
+    private static let service = "kTCCServiceAudioCapture" as CFString
+    private static let tcc = dlopen("/System/Library/PrivateFrameworks/TCC.framework/Versions/A/TCC", RTLD_NOW)
+
+    static var status: Status {
+        guard let tcc, let sym = dlsym(tcc, "TCCAccessPreflight") else { return .authorized }
+        switch unsafeBitCast(sym, to: Preflight.self)(service, nil) {
+        case 0: return .authorized
+        case 1: return .denied
+        default: return .unknown
+        }
+    }
+
+    private static var requesting = false
+
+    /// Shows the macOS prompt once; calls back on the main actor.
+    @MainActor static func request(_ done: @escaping @MainActor (Bool) -> Void) {
+        guard !requesting else { return }
+        guard let tcc, let sym = dlsym(tcc, "TCCAccessRequest") else { done(true); return }
+        requesting = true
+        unsafeBitCast(sym, to: Request.self)(service, nil) { granted in
+            DispatchQueue.main.async { MainActor.assumeIsolated { requesting = false; done(granted) } }
+        }
     }
 }
