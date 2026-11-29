@@ -102,11 +102,7 @@ struct ToolboxView: View {
 
     private var header: some View {
         HStack {
-            Image(systemName: "laptopcomputer").font(.title2)
-            VStack(alignment: .leading) {
-                Text("ThinkBook Toolbox").font(.headline)
-                Text(model.machine.model).font(.caption).foregroundStyle(.secondary)
-            }
+            Text("ThinkBook Toolbox").font(.headline)
             Spacer()
             Circle().fill(model.isConnected ? .green : .orange).frame(width: 8, height: 8)
                 .help(model.isConnected ? L("Driver connected") : L("Driver not connected"))
