@@ -15,6 +15,7 @@ macOS Tahoe through OpenCore.
 | Battery Saving / Intelligent Cooling / Extreme Performance | Power → Intelligent Cooling (Fn+Q) |
 | Speaker tuning with Dynamic / Movie / Music / Game / Voice modes | Audio → Dolby Atmos |
 | Battery charge, health, cycles, temperature, watts | Battery → Details |
+| CPU and GPU temperature, both fan speeds (kext 1.2.0+) | Fan and temperature readouts |
 
 The app is in English and Simplified Chinese (简体中文). It follows your macOS language, or pick one for this app only under System Settings → General → Language & Region → Applications.
 
@@ -103,10 +104,22 @@ presses and every 2 s. `tbctl led speaker|mic on|off` sets a light by hand.
 ### Desktop widget
 
 **ThinkBook Status** (macOS 14+): right-click the desktop → *Edit Widgets…* → search *ThinkBook*.
-The small size shows the battery ring and power mode; the medium size adds speaker tuning,
-conservation mode, battery health and temperature. The menu bar app must be running: it writes
-`~/Library/Application Support/ThinkBookToolbox/widget.json` and asks the widget to redraw when
-something changes. The widget itself is sandboxed and only reads that file.
+The small size shows a CPU temperature gauge, the power mode, GPU temperature and fan speed; the
+medium size adds both fans, speaker tuning and conservation mode. The battery is left out because
+the menu bar already shows it. The menu bar app must be running: it writes
+`~/Library/Application Support/ThinkBookToolbox/widget.json`, redraws the widget at once when a
+setting changes, and lets temperatures and fans catch up on a 5-minute schedule (WidgetKit limits
+how often a widget may redraw). The widget itself is sandboxed and only reads that file.
+
+### Temperatures and fans
+
+The EC keeps CPU/GPU temperatures and fan speeds in its RAM, which the firmware maps at
+`0xFE0B0400` (DSDT `ERAX`) but no ACPI method reads. ThinkBookVPC 1.2.0 returns a read-only copy
+of those 256 bytes (admin users only; it first checks the mapping against an EC field read through
+ACPI and refuses if they differ). Confirmed with a full-load test: `0xB0` CPU °C, `0xB4` GPU °C,
+`0x06` / `0xFE` fan 1 / fan 2. Fan values are shown as ×100 RPM, which matches their range but is
+not yet checked against Windows. `tbctl ec watch` shows the whole block and highlights what changes.
+(Lenovo's GameZone WMI interface exists on this model but only switches the GPU mode.)
 
 ### Screenshot keys
 
@@ -151,6 +164,7 @@ tbctl kbd off|low|high|auto
 tbctl perf saving|cooling|extreme
 tbctl raw GBMD                 # raw getter, for debugging
 tbctl led speaker|mic on|off   # mute-key lights
+tbctl ec [watch]               # EC RAM dump (temperatures, fans)
 tbctl screenshot-keys on|off   # F10 / PrtSc screenshot shortcuts
 tbctl drivers                  # speaker + microphone driver status
 tbctl speakers-plan <config>   # dry run of the speaker config merge

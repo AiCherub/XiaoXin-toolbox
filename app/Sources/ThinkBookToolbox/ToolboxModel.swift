@@ -7,7 +7,9 @@ import WidgetKit
 @MainActor
 final class ToolboxModel: ObservableObject {
     @Published private(set) var state = ToolboxState() { didSet { publishWidget() } }
-    @Published private(set) var battery: BatteryInfo? { didSet { publishWidget() } }
+    @Published private(set) var battery: BatteryInfo?
+    /// CPU/GPU temperature and fans from the EC (nil with kext < 1.2.0).
+    @Published private(set) var sensors: Sensors? { didSet { publishWidget() } }
     @Published private(set) var machine = MachineInfo.read()
     @Published private(set) var driverError: String?
     @Published var lastError: String?
@@ -78,20 +80,34 @@ final class ToolboxModel: ObservableObject {
     /// Saves what the widget shows and asks WidgetKit to redraw, but only when something changed
     /// (the file write is skipped otherwise), so the widget's reload budget isn't wasted.
     private func publishWidget() {
+        // The widget no longer shows the battery (the menu bar does), so battery values are left
+        // out: otherwise every 1% change would rewrite the file and redraw the widget.
         var s = WidgetSnapshot()
-        s.batteryPercent = battery?.percent
-        s.charging = battery?.isCharging
-        s.pluggedIn = battery?.externalConnected
-        s.healthPercent = battery?.healthPercent
-        s.temperatureC = battery?.temperatureC.map { $0.rounded() }
         s.performanceMode = state.performanceMode?.rawValue
         s.conservationMode = state.conservationMode
         s.rapidCharge = state.rapidCharge
         s.speakerTuning = speakerTuning
         s.speakerProfile = speakerProfile.rawValue
+        s.cpuTempC = sensors?.cpuTempC
+        s.gpuTempC = sensors?.gpuTempC
+        s.fan1RPM = sensors?.fan1RPM
+        s.fan2RPM = sensors?.fan2RPM
         s.updated = Date()
-        if s.write() { WidgetCenter.shared.reloadAllTimelines() }
+        guard s.write() else { return }
+        // Temperatures and fans change all the time; redrawing the widget for each change
+        // would use up its daily reload budget. Settings changes redraw at once, sensor-only
+        // changes at most every 5 minutes (the widget also refreshes itself on that schedule).
+        var withoutSensors = s
+        withoutSensors.cpuTempC = nil; withoutSensors.gpuTempC = nil
+        withoutSensors.fan1RPM = nil; withoutSensors.fan2RPM = nil; withoutSensors.updated = .distantPast
+        if withoutSensors != lastWidgetSettings || Date().timeIntervalSince(lastWidgetReload) > 300 {
+            lastWidgetSettings = withoutSensors
+            lastWidgetReload = Date()
+            WidgetCenter.shared.reloadAllTimelines()
+        }
     }
+    private var lastWidgetSettings: WidgetSnapshot?
+    private var lastWidgetReload = Date.distantPast
 
     var isConnected: Bool { device != nil }
 
@@ -110,7 +126,10 @@ final class ToolboxModel: ObservableObject {
         if device == nil { connect() }
         battery = BatteryInfo.read()
         screenshotKeys = ScreenshotKeys.isOn
-        if let d = device { state = d.readState() }
+        if let d = device {
+            state = d.readState()
+            sensors = d.readSensors()
+        }
     }
 
     private func run(_ action: (ThinkBook) throws -> Void) {

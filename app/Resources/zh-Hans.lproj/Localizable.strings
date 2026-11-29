@@ -176,3 +176,9 @@
 "On battery" = "使用电池";
 "On" = "开";
 "Open ThinkBook Toolbox to start the widget." = "打开 ThinkBook Toolbox 以启用此小组件。";
+"Could not read the EC (%@). ThinkBookVPC 1.2.0 or newer is needed." = "无法读取 EC（%@）。需要 ThinkBookVPC 1.2.0 或更高版本。";
+"Fan 1" = "风扇 1";
+"Fan 2" = "风扇 2";
+"Temperature" = "温度";
+"Fans" = "风扇";
+"Power mode, temperatures, fans and speaker tuning at a glance." = "一眼查看性能模式、温度、风扇和扬声器调校。";

@@ -20,18 +20,19 @@ struct Provider: TimelineProvider {
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<Entry>) -> Void) {
-        // The app triggers reloads on changes; this is only a fallback.
+        // The app reloads the widget when a setting changes; temperatures and fans are picked
+        // up on this 5-minute schedule (macOS may stretch it to save power).
         completion(Timeline(entries: [Entry(date: .now, snapshot: WidgetSnapshot.read())],
-                            policy: .after(.now.addingTimeInterval(15 * 60))))
+                            policy: .after(.now.addingTimeInterval(5 * 60))))
     }
 }
 
 extension WidgetSnapshot {
     static var sample: WidgetSnapshot {
         var s = WidgetSnapshot()
-        s.batteryPercent = 86; s.charging = false; s.pluggedIn = false; s.healthPercent = 92
-        s.temperatureC = 31; s.performanceMode = "intelligentCooling"; s.conservationMode = false
+        s.performanceMode = "intelligentCooling"; s.conservationMode = false
         s.speakerTuning = true; s.speakerProfile = "music"
+        s.cpuTempC = 58; s.gpuTempC = 50; s.fan1RPM = 2600; s.fan2RPM = 2500
         return s
     }
 }
@@ -77,26 +78,29 @@ func profileTitle(_ raw: String?) -> LocalizedStringKey {
 
 // MARK: - Views
 
-struct BatteryRing: View {
-    let s: WidgetSnapshot
+/// CPU temperature on a 30–100 °C arc, green → orange → red. The battery is left out on
+/// purpose: the menu bar already shows it.
+struct TempGauge: View {
+    let temp: Int?
     var size: CGFloat
 
+    static func color(_ t: Int) -> Color { t >= 85 ? .red : t >= 70 ? .orange : .green }
+
     var body: some View {
-        let p = Double(s.batteryPercent ?? 0) / 100
-        let color: Color = (s.batteryPercent ?? 100) <= 20 && s.pluggedIn != true ? .red : .green
+        let t = temp ?? 0
+        let p = min(max(Double(t - 30) / 70, 0), 1)
         ZStack {
-            Circle().stroke(.quaternary, lineWidth: size * 0.1)
-            Circle().trim(from: 0, to: p)
-                .stroke(color, style: StrokeStyle(lineWidth: size * 0.1, lineCap: .round))
-                .rotationEffect(.degrees(-90))
+            Circle().trim(from: 0, to: 0.75)
+                .stroke(.quaternary, style: StrokeStyle(lineWidth: size * 0.09, lineCap: .round))
+                .rotationEffect(.degrees(135))
+            Circle().trim(from: 0, to: 0.75 * p)
+                .stroke(Self.color(t), style: StrokeStyle(lineWidth: size * 0.09, lineCap: .round))
+                .rotationEffect(.degrees(135))
             VStack(spacing: 0) {
-                if s.charging == true || s.pluggedIn == true {
-                    Image(systemName: s.charging == true ? "bolt.fill" : "powerplug.fill")
-                        .font(.system(size: size * 0.14)).foregroundStyle(color)
-                }
-                Text(s.batteryPercent.map { "\($0)%" } ?? "—")
-                    .font(.system(size: size * 0.24, weight: .semibold, design: .rounded))
+                Text(temp.map { "\($0)°" } ?? "—")
+                    .font(.system(size: size * 0.3, weight: .semibold, design: .rounded))
                     .minimumScaleFactor(0.6)
+                Text(verbatim: "CPU").font(.system(size: size * 0.12, weight: .medium)).foregroundStyle(.secondary)
             }
         }
         .frame(width: size, height: size)
@@ -132,19 +136,38 @@ struct NoData: View {
     }
 }
 
+func fansText(_ s: WidgetSnapshot) -> Text {
+    let v = [s.fan1RPM, s.fan2RPM].compactMap { $0 }
+    if v.isEmpty { return Text(verbatim: "—") }
+    if v.allSatisfy({ $0 == 0 }) { return Text("Off") }
+    return Text(verbatim: v.map { $0.formatted(.number.grouping(.automatic)) }.joined(separator: " · ") + " rpm")
+}
+
+func gpuText(_ s: WidgetSnapshot) -> Text {
+    Text(verbatim: s.gpuTempC.map { $0 > 0 ? "\($0)°C" : "—" } ?? "—")
+}
+
 struct SmallView: View {
     let s: WidgetSnapshot
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text("ThinkBook").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                Spacer()
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 4) {
                 Image(systemName: modeSymbol(s.performanceMode)).foregroundStyle(modeColor(s.performanceMode))
+                Text(modeTitle(s.performanceMode)).lineLimit(1).minimumScaleFactor(0.7)
             }
-            HStack { Spacer(); BatteryRing(s: s, size: 76); Spacer() }
+            .font(.caption.weight(.semibold))
+            HStack { Spacer(); TempGauge(temp: s.cpuTempC, size: 74); Spacer() }
             Spacer(minLength: 0)
-            Text(modeTitle(s.performanceMode)).font(.caption.weight(.medium)).lineLimit(1).minimumScaleFactor(0.8)
+            HStack(spacing: 4) {
+                Label { gpuText(s) } icon: { Text(verbatim: "GPU").foregroundStyle(.secondary) }
+                    .labelStyle(.titleAndIcon)
+                Spacer(minLength: 2)
+                Image(systemName: "fan").foregroundStyle(.secondary)
+                Text(verbatim: s.fan1RPM.map { $0 == 0 ? "0" : String(format: "%.1fk", Double($0) / 1000) } ?? "—")
+            }
+            .font(.caption2.weight(.medium))
+            .lineLimit(1)
         }
     }
 }
@@ -153,23 +176,18 @@ struct MediumView: View {
     let s: WidgetSnapshot
 
     var body: some View {
-        HStack(spacing: 14) {
-            VStack(spacing: 6) {
-                BatteryRing(s: s, size: 92)
-                Text(s.charging == true ? "Charging" : s.pluggedIn == true ? "Plugged in" : "On battery")
-                    .font(.caption2).foregroundStyle(.secondary)
-            }
-            VStack(alignment: .leading, spacing: 7) {
+        HStack(spacing: 16) {
+            TempGauge(temp: s.cpuTempC, size: 100)
+            VStack(alignment: .leading, spacing: 6) {
                 Text("ThinkBook Toolbox").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 Row(symbol: modeSymbol(s.performanceMode), title: "Power mode",
                     value: Text(modeTitle(s.performanceMode)), tint: modeColor(s.performanceMode))
+                Row(symbol: "cpu", title: "GPU", value: gpuText(s))
+                Row(symbol: "fan", title: "Fans", value: fansText(s))
                 Row(symbol: "hifispeaker.2", title: "Speaker tuning",
                     value: s.speakerTuning == true ? Text(profileTitle(s.speakerProfile)) : Text("Off"))
                 Row(symbol: "battery.75percent", title: "Conservation mode",
                     value: s.conservationMode == true ? Text("On") : Text("Off"))
-                Row(symbol: "heart", title: "Health",
-                    value: Text(verbatim: [s.healthPercent.map { "\($0)%" }, s.temperatureC.map { "\(Int($0))°C" }]
-                        .compactMap { $0 }.joined(separator: " · ")))
             }
         }
     }
@@ -198,7 +216,7 @@ struct ThinkBookWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "ThinkBookStatus", provider: Provider()) { WidgetView(entry: $0) }
             .configurationDisplayName("ThinkBook Status")
-            .description("Battery, power mode and speaker tuning at a glance.")
+            .description("Power mode, temperatures, fans and speaker tuning at a glance.")
             .supportedFamilies([.systemSmall, .systemMedium])
     }
 }

@@ -56,6 +56,8 @@ For the ThinkBook 16p G4 IRH (21J8) running macOS through OpenCore.
 3. AUDIO DRIVERS (optional)
    - Mute keys: F1 mutes the speakers, F4 the mic (with the SSDT above), and both
      key lights follow macOS. Turn it off under Keyboard > Mute keys & lights.
+   - Temperatures and fans (Power mode section): CPU/GPU temperature and both fan speeds.
+     They need ThinkBookVPC 1.2.0 or newer in your EFI (step 1).
    - Desktop widget (macOS 14+): right-click the desktop > Edit Widgets... > search
      "ThinkBook" > add ThinkBook Status. Keep the menu bar app running.
    - Screenshot keys (Keyboard section): F10 copies a selected area to the clipboard,

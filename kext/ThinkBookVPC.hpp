@@ -26,8 +26,19 @@ enum TBVPCMethod : uint32_t {
 enum TBVPCSelector : uint32_t {
     kTBSelectorEvaluate = 0,   // in: method, arg   out: result
     kTBSelectorHasMethod = 1,  // in: method        out: 1/0
+    kTBSelectorReadEC = 2,     // out: struct, kTBECSize bytes of EC RAM (read-only)
     kTBSelectorCount
 };
+
+// The ThinkBook 16p Gen 4 EC exposes its RAM as SystemMemory (DSDT: OperationRegion ERAX,
+// SystemMemory, 0xFE0B0400, 0xFF under \_SB.PC00.LPCB.EC0). Temperatures and fan values live
+// there but no ACPI method reads them, so the driver offers a read-only copy of the block.
+// Before first use it checks the mapping against an EC field read through ACPI (B1DC, the
+// battery design capacity at 0xCA), so on a machine with a different layout it refuses.
+#define kTBECBase 0xFE0B0400ULL
+#define kTBECSize 0x100
+#define kTBECCheckField "B1DC"
+#define kTBECCheckOffset 0xCA
 
 class local_thinkbook_VPC : public IOService {
     OSDeclareDefaultStructors(local_thinkbook_VPC)
@@ -38,6 +49,7 @@ public:
 
     IOReturn evaluate(uint32_t method, uint32_t arg, uint32_t *result);
     bool hasMethod(uint32_t method);
+    IOReturn readEC(uint8_t *out, uint32_t size);
 
 private:
     IOACPIPlatformDevice *vpc = nullptr;
@@ -45,6 +57,13 @@ private:
     IOLock *lock = nullptr;
     IOACPIPlatformDevice *findWMIU();
     void publishState();
+
+    // EC RAM (mapped lazily, read-only, uncached)
+    IOMemoryDescriptor *ecDesc = nullptr;
+    IOMemoryMap *ecMap = nullptr;
+    int ecState = 0;   // 0 untested, 1 verified, -1 refused
+    IOReturn mapEC();
+    void copyEC(uint8_t *out, uint32_t size);
 };
 
 // Message sent to user-space interest clients of local_thinkbook_WMIU on each Lenovo

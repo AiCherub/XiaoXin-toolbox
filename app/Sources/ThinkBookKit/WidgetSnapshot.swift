@@ -15,6 +15,10 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
     public var rapidCharge: Bool?
     public var speakerTuning: Bool?
     public var speakerProfile: String?       // SpeakerProfile.rawValue
+    public var cpuTempC: Int?
+    public var gpuTempC: Int?
+    public var fan1RPM: Int?
+    public var fan2RPM: Int?
     public var updated: Date = .distantPast
 
     public init() {}

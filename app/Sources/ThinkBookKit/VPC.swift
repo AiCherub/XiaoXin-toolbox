@@ -13,6 +13,7 @@ public enum VPCError: Error, CustomStringConvertible {
     case openFailed(kern_return_t)
     case callFailed(VPCMethod, UInt32, kern_return_t)
     case unsupported(String)
+    case ecReadFailed(kern_return_t)
 
     public var description: String {
         switch self {
@@ -24,6 +25,8 @@ public enum VPCError: Error, CustomStringConvertible {
             if kr == IOErr.unsupported { return L("%@ is not implemented by this firmware.", m.name) }
             if kr == IOErr.badArgument { return L("%@(%@) was refused by the driver whitelist.", m.name, hex(arg)) }
             return L("%@(%@) failed (%@).", m.name, hex(arg), hex(kr))
+        case .ecReadFailed(let kr):
+            return L("Could not read the EC (%@). ThinkBookVPC 1.2.0 or newer is needed.", hex(kr))
         case .unsupported(let what):
             return L("%@ is not supported on this machine.", what)
         }
@@ -61,6 +64,18 @@ public final class VPCConnection {
         let kr = IOConnectCallScalarMethod(connect, 0, &input, 2, &output, &count)
         guard kr == KERN_SUCCESS else { throw VPCError.callFailed(method, arg, kr) }
         return UInt32(truncatingIfNeeded: output)
+    }
+
+    /// A copy of the EC's 256-byte RAM (kext 1.2.0+). Read-only; the kext refuses if the
+    /// layout doesn't match this laptop.
+    public func readEC() throws -> [UInt8] {
+        var buf = [UInt8](repeating: 0, count: 256)
+        var size = buf.count
+        let kr = buf.withUnsafeMutableBytes {
+            IOConnectCallStructMethod(connect, 2, nil, 0, $0.baseAddress, &size)
+        }
+        guard kr == KERN_SUCCESS else { throw VPCError.ecReadFailed(kr) }
+        return Array(buf.prefix(size))
     }
 
     public func has(_ method: VPCMethod) -> Bool {

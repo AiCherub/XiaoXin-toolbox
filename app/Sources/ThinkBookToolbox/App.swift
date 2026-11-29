@@ -154,6 +154,15 @@ struct ToolboxView: View {
             } else {
                 unsupported
             }
+            if let s = model.sensors {
+                HStack(spacing: 16) {
+                    stat("CPU", "\(s.cpuTempC)°C")
+                    stat("GPU", s.gpuTempC > 0 ? "\(s.gpuTempC)°C" : nil)
+                    stat("Fan 1", rpm(s.fan1RPM))
+                    stat("Fan 2", rpm(s.fan2RPM))
+                }
+                .padding(.top, 2)
+            }
         } title: { sectionTitle("Power mode", "gauge.with.dots.needle.67percent") }
     }
 
@@ -257,6 +266,10 @@ struct ToolboxView: View {
 
     private func sectionTitle(_ title: LocalizedStringKey, _ symbol: String) -> some View {
         Label(title, systemImage: symbol).font(.subheadline.weight(.semibold))
+    }
+
+    private func rpm(_ v: Int) -> String {
+        v == 0 ? L("Off") : v.formatted(.number.grouping(.automatic)) + " rpm"
     }
 
     private func stat(_ title: LocalizedStringKey, _ value: String?) -> some View {

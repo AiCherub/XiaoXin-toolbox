@@ -98,6 +98,8 @@ bool local_thinkbook_VPC::start(IOService *provider) {
 }
 
 void local_thinkbook_VPC::stop(IOService *provider) {
+    OSSafeReleaseNULL(ecMap);
+    OSSafeReleaseNULL(ecDesc);
     OSSafeReleaseNULL(wmiu);
     if (lock) {
         IOLockFree(lock);
@@ -178,6 +180,75 @@ IOReturn local_thinkbook_VPC::evaluate(uint32_t method, uint32_t arg, uint32_t *
     *result = out;
     if (takesArg && method != kTBMethodDYTC && method != kTBMethodKBLC && method != kTBMethodWMSK) publishState();
     return kIOReturnSuccess;
+}
+
+// ---------------------------------------------------------------------------
+// EC RAM, read-only
+// ---------------------------------------------------------------------------
+void local_thinkbook_VPC::copyEC(uint8_t *out, uint32_t size) {
+    // The ACPI field is ByteAcc, so read it a byte at a time like the firmware does.
+    volatile const uint8_t *p = (volatile const uint8_t *)ecMap->getVirtualAddress();
+    for (uint32_t i = 0; i < size; i++) out[i] = p[i];
+}
+
+IOReturn local_thinkbook_VPC::mapEC() {
+    if (ecState == 1) return kIOReturnSuccess;
+    if (ecState == -1) return kIOReturnUnsupported;
+
+    // Find the EC device (\_SB.PC00.LPCB.EC0) and read the check field through ACPI.
+    UInt32 expected = 0;
+    bool haveExpected = false;
+    if (OSDictionary *match = IOService::nameMatching("EC0")) {
+        if (OSIterator *it = IOService::getMatchingServices(match)) {
+            while (OSObject *o = it->getNextObject()) {
+                IOACPIPlatformDevice *ec = OSDynamicCast(IOACPIPlatformDevice, o);
+                if (ec && ec->evaluateInteger(kTBECCheckField, &expected) == kIOReturnSuccess) {
+                    haveExpected = true;
+                    break;
+                }
+            }
+            it->release();
+        }
+        match->release();
+    }
+    if (!haveExpected || expected == 0) {
+        LOG("EC RAM: no %s field to check against; not mapping", kTBECCheckField);
+        ecState = -1;
+        return kIOReturnUnsupported;
+    }
+
+    ecDesc = IOMemoryDescriptor::withPhysicalAddress(kTBECBase, kTBECSize, kIODirectionIn);
+    if (ecDesc) ecMap = ecDesc->map(kIOMapReadOnly | kIOMapInhibitCache);
+    if (!ecMap) {
+        OSSafeReleaseNULL(ecDesc);
+        LOG("EC RAM: map failed");
+        ecState = -1;
+        return kIOReturnNoMemory;
+    }
+
+    uint8_t buf[kTBECSize];
+    copyEC(buf, kTBECSize);
+    UInt32 got = (UInt32)buf[kTBECCheckOffset] | ((UInt32)buf[kTBECCheckOffset + 1] << 8);
+    if (got != (expected & 0xFFFF)) {
+        LOG("EC RAM: layout check failed (%s ACPI=0x%x mapped=0x%x); not using it",
+            kTBECCheckField, expected, got);
+        OSSafeReleaseNULL(ecMap);
+        OSSafeReleaseNULL(ecDesc);
+        ecState = -1;
+        return kIOReturnUnsupported;
+    }
+    LOG("EC RAM: mapped 0x%llx (+0x%x), check %s=0x%x ok", kTBECBase, kTBECSize, kTBECCheckField, got);
+    ecState = 1;
+    return kIOReturnSuccess;
+}
+
+IOReturn local_thinkbook_VPC::readEC(uint8_t *out, uint32_t size) {
+    if (!out || size < kTBECSize) return kIOReturnBadArgument;
+    IOLockLock(lock);
+    IOReturn r = mapEC();
+    if (r == kIOReturnSuccess) copyEC(out, kTBECSize);
+    IOLockUnlock(lock);
+    return r;
 }
 
 // Mirror the raw getters into the IORegistry so `ioreg -c local_thinkbook_VPC` is useful
@@ -300,6 +371,13 @@ IOReturn local_thinkbook_VPCUserClient::externalMethod(uint32_t selector, IOExte
         if (args->scalarInputCount != 1 || args->scalarOutputCount != 1) return kIOReturnBadArgument;
         args->scalarOutput[0] = owner->hasMethod((uint32_t)args->scalarInput[0]) ? 1 : 0;
         return kIOReturnSuccess;
+    }
+    case kTBSelectorReadEC: {
+        if (args->scalarInputCount != 0 || !args->structureOutput || args->structureOutputSize < kTBECSize)
+            return kIOReturnBadArgument;
+        IOReturn r = owner->readEC((uint8_t *)args->structureOutput, args->structureOutputSize);
+        if (r == kIOReturnSuccess) args->structureOutputSize = kTBECSize;
+        return r;
     }
     }
     return kIOReturnUnsupported;
