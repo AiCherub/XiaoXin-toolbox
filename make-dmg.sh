@@ -56,6 +56,9 @@ For the ThinkBook 16p G4 IRH (21J8) running macOS through OpenCore.
 3. AUDIO DRIVERS (optional)
    - Mute keys: F1 mutes the speakers, F4 the mic (with the SSDT above), and both
      key lights follow macOS. Turn it off under Keyboard > Mute keys & lights.
+   - Speaker tuning (Sound section): Lenovo's Dolby speaker EQ with Dynamic / Movie /
+     Music / Game / Voice modes. Needs macOS 14.2+ and asks once for System Audio
+     Recording (each update asks again). Audio is processed live, never recorded.
    - Open the menu bar icon > Drivers... to check and install the companion
      speaker and internal-microphone drivers for this laptop.
 

@@ -106,8 +106,9 @@ rebuilds it: menu → **Sound** → *Speaker tuning*, then pick a mode.
 
 - Needs macOS 14.2 or newer. The first time, macOS asks to allow **System Audio Recording**
   for ThinkBook Toolbox. Allow it. The audio is processed on the fly and never recorded or saved.
-  If you denied it, sound goes silent while tuning is on: turn tuning off, then allow the app in
-  System Settings → Privacy & Security → Screen & System Audio Recording.
+  Tuning doesn't start, and your sound is left alone, until it's allowed. If you denied it, allow
+  the app under System Settings → Privacy & Security → Screen & System Audio Recording →
+  *System Audio Recording Only*, then turn tuning off and on. Each app update asks again.
 - Only runs on the built-in output, and pauses when headphones are plugged in or another
   output (Bluetooth, HDMI, USB) is selected. The status line under the modes says which.
 - Nothing is installed in macOS. It works through a Core Audio process tap, and quitting the app
