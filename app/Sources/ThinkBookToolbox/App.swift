@@ -223,6 +223,10 @@ struct ToolboxView: View {
             Toggle("Re-apply power mode at launch", isOn: $model.reapplyPerformanceAtLaunch)
             HStack {
                 Button("Drivers…") {
+                    // Close the menu bar panel first so it doesn't sit on top of the Drivers window.
+                    // (`dismiss` does not close a MenuBarExtra panel; closing its window does, and
+                    // clicking the menu bar icon opens it again as usual.)
+                    NSApp.windows.first { $0.className.contains("MenuBarExtra") }?.close()
                     openWindow(id: "drivers")
                     NSApp.activate(ignoringOtherApps: true)
                 }
