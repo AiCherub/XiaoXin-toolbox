@@ -11,6 +11,7 @@ macOS Tahoe through OpenCore.
 | Fn lock | Keyboard → Fn Lock |
 | Keyboard backlight Off/Low/High(/Auto) | Keyboard → Backlight |
 | F1 / F4 mute keys and their lights follow macOS (F4 = mic mute) | Lenovo Hotkeys |
+| F10 snips an area to the clipboard, PrtSc opens the screenshot toolbar | Snipping Tool keys |
 | Battery Saving / Intelligent Cooling / Extreme Performance | Power → Intelligent Cooling (Fn+Q) |
 | Speaker tuning with Dynamic / Movie / Music / Game / Voice modes | Audio → Dolby Atmos |
 | Battery charge, health, cycles, temperature, watts | Battery → Details |
@@ -97,6 +98,17 @@ The keyboard controller toggles each key light by itself on every press, so the 
 lights from macOS's real mute state through `WMIU.WMSK` (kext 1.1.0+) and re-sends them after
 presses and every 2 s. `tbctl led speaker|mic on|off` sets a light by hand.
 
+### Screenshot keys
+
+Keyboard → **Screenshot keys** makes the two screenshot keys work like on Windows, using macOS's own
+screenshot shortcuts (nothing extra runs):
+
+- **F10** sends Win+Shift+S, which reaches macOS as ⌘⇧S. That becomes *Copy picture of selected
+  area to the clipboard*. Apps no longer get ⌘⇧S (Save As / Duplicate) while this is on.
+- **F11 / PrtSc** reaches macOS as F13. That becomes *Screenshot and recording options* (the ⌘⇧5 toolbar).
+
+Turning it off puts back the shortcuts you had before. `tbctl screenshot-keys on|off` does the same.
+
 ### Speaker tuning (Dolby replacement)
 
 On Windows the speakers go through Dolby's audio driver, using a tuning file Lenovo made
@@ -128,6 +140,7 @@ tbctl kbd off|low|high|auto
 tbctl perf saving|cooling|extreme
 tbctl raw GBMD                 # raw getter, for debugging
 tbctl led speaker|mic on|off   # mute-key lights
+tbctl screenshot-keys on|off   # F10 / PrtSc screenshot shortcuts
 tbctl drivers                  # speaker + microphone driver status
 tbctl speakers-plan <config>   # dry run of the speaker config merge
 tbctl speakers-install <EFI> [SimpleHDA.kext]

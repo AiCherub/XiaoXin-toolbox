@@ -193,6 +193,8 @@ struct ToolboxView: View {
                 toggle("Mute keys & lights", "F1/F4 mute speakers/mic; their lights follow macOS",
                        model.syncMuteKeys, { model.syncMuteKeys = $0 })
             }
+            toggle("Screenshot keys", "F10 copies an area (takes over ⌘⇧S); PrtSc opens the screenshot toolbar",
+                   model.screenshotKeys, model.setScreenshotKeys)
             if let level = model.state.keyboardBacklight, !model.state.keyboardBacklightLevels.isEmpty {
                 Picker("Backlight", selection: Binding(get: { level }, set: model.setBacklight)) {
                     ForEach(model.state.keyboardBacklightLevels) { Text($0.title).tag($0) }

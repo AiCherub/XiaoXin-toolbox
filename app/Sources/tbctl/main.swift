@@ -14,6 +14,7 @@ tbctl — ThinkBook toolbox command line
   tbctl raw GBMD|HALS|DYTC|KBLC|SBMC|SALS [hex-arg]   (driver whitelist still applies)
   tbctl keys                                    print Lenovo special-key codes as you press them (Ctrl-C to stop)
   tbctl led speaker|mic on|off                  set a mute-key light
+  tbctl screenshot-keys [on|off]                F10 = area to clipboard (⌘⇧S), PrtSc (F13) = screenshot toolbar
   tbctl drivers                                 speaker + microphone driver status, EFI partitions
   tbctl speakers-plan <config.plist> [out.plist] dry run of the speaker config merge
   tbctl speakers-install <mounted-EFI> [SimpleHDA.kext]   install the speaker drivers (asks for your password)
@@ -45,6 +46,11 @@ func printChecks(_ title: String, _ checks: [DriverCheck]) {
         switch c.state { case .ok: mark = "ok  "; case .missing: mark = "--  "; case .warning: mark = "!!  "; case .info: mark = "    " }
         print("  \(mark)\(c.title): \(c.detail)")
     }
+}
+if cmd == "screenshot-keys" {
+    if let a = args.dropFirst().first { ScreenshotKeys.set(onOff(a)) }
+    print("screenshot keys: \(ScreenshotKeys.isOn ? "on" : "off")")
+    exit(0)
 }
 if cmd == "drivers" {
     printChecks("Speakers", SpeakerStatus.read().checks)

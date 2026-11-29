@@ -24,6 +24,13 @@ final class ToolboxModel: ObservableObject {
         didSet { UserDefaults.standard.set(syncMuteKeys, forKey: "syncMuteKeys"); updateMuteSync() }
     }
 
+    /// Read from macOS's shortcut settings, so it also reflects changes made in System Settings.
+    @Published private(set) var screenshotKeys = ScreenshotKeys.isOn
+    func setScreenshotKeys(_ on: Bool) {
+        ScreenshotKeys.set(on)
+        screenshotKeys = ScreenshotKeys.isOn
+    }
+
     init() {
         reapplyPerformanceAtLaunch = UserDefaults.standard.bool(forKey: "reapplyPerformance")
         syncMuteKeys = UserDefaults.standard.object(forKey: "syncMuteKeys") as? Bool ?? true
@@ -78,6 +85,7 @@ final class ToolboxModel: ObservableObject {
     func refresh() {
         if device == nil { connect() }
         battery = BatteryInfo.read()
+        screenshotKeys = ScreenshotKeys.isOn
         if let d = device { state = d.readState() }
     }
 
