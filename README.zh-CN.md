@@ -13,8 +13,6 @@ macOS Tahoe 上使用。程序常驻菜单栏。
 - **键盘：** Fn 锁定、键盘背光、F1/F4 静音键及指示灯、F10 / PrtSc 截屏键
 - **桌面小组件：** 显示性能模式、温度、风扇和扬声器调校
 - **驱动窗口：** 检查并安装[扬声器](https://github.com/pandariayu/ThinkBook16p-Gen4-macOS-Speakers)和[麦克风](https://github.com/pandariayu/ThinkBook16p-Gen4-macOS-Microphone)驱动
-- **自动更新：** 从本仓库的 Releases 获取新版本
-- 支持英文和简体中文
 
 ## 安装
 
