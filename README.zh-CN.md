@@ -1,0 +1,83 @@
+# ThinkBook Toolbox for macOS
+
+[English](README.md) | **简体中文**
+
+适用于 **ThinkBook 16p G4 IRH (21J8)** 的 Lenovo Vantage 替代品，在通过 OpenCore 运行的
+macOS Tahoe 上使用。程序常驻菜单栏。
+
+## 功能
+
+- **电池：** 养护模式（充到约 80% 停止）、快速充电、USB 常供电，以及电量、健康度、循环次数和温度
+- **性能模式：** 电池节能 / 智能散热 / 极致性能，并显示 CPU 和 GPU 温度及两个风扇的转速
+- **声音：** 扬声器调校，还原联想为本机做的杜比扬声器设置，有动态、电影、音乐、游戏、人声五种模式
+- **键盘：** Fn 锁定、键盘背光、F1/F4 静音键及指示灯、F10 / PrtSc 截屏键
+- **桌面小组件：** 显示性能模式、温度、风扇和扬声器调校
+- **驱动窗口：** 检查并安装[扬声器](https://github.com/pandariayu/ThinkBook16p-Gen4-macOS-Speakers)和[麦克风](https://github.com/pandariayu/ThinkBook16p-Gen4-macOS-Microphone)驱动
+- **自动更新：** 从本仓库的 Releases 获取新版本
+- 支持英文和简体中文
+
+## 安装
+
+1. 从 [Releases](https://github.com/pandariayu/thinkbook-toolbox/releases) 下载最新的
+   `ThinkBookToolbox-<版本>.dmg`。
+2. **kext：**
+   - 把 `OpenCore kext/ThinkBookVPC.kext` 复制到 `EFI/OC/Kexts/`。
+   - 在 `config.plist → Kernel → Add` 中添加它（可以用 ProperTree 的 *OC Snapshot* 自动添加）。
+   - 如果装了 YogaSMC，请停用它：两个驱动使用同一个联想 ACPI 设备。
+   - 重启。
+3. **应用：** 把 **ThinkBook Toolbox** 拖到“应用程序”文件夹并打开。应用未经公证，如果被 macOS
+   拦截，请右键点按 → 打开。
+4. **可选，让 F4 麦克风静音键可用：** 把 `SSDT-PS2K-MicMute.aml` 复制到 `EFI/OC/ACPI/`，并在
+   `ACPI → Add` 中添加。
+
+你的 macOS 账户必须是管理员。DMG 里的 *READ ME FIRST.txt* 也有同样的步骤。
+
+## 更新
+
+应用会在 GitHub 上检查新版本。有新版本时，面板会显示 **有可用更新**，并弹出对话框提示安装；
+应用会自动替换自身并重新启动。点按面板里的版本号可以手动检查。如果新版本带有新的 kext，
+仍需手动复制到 EFI。
+
+## 说明
+
+- **扬声器调校** 需要 macOS 14.2 或更高版本，首次使用会请求一次“系统音频录制”权限。
+  音频只做实时处理，不会被录制。仅在内建扬声器上可用。
+- **小组件：** 在桌面上右键点按 → *编辑小组件…* → 搜索 *ThinkBook*。需要保持应用运行。
+- 开启 *截屏键* 后，**F10** 会占用 ⌘⇧S（“存储为”）。
+
+## 命令行
+
+`tbctl`（在 DMG 的 *Command line* 文件夹里）可以在终端里做同样的操作：
+
+```text
+tbctl status
+tbctl conservation|rapid|usb|fnlock on|off
+tbctl kbd off|low|high|auto
+tbctl perf saving|cooling|extreme
+tbctl ec [watch]          # 温度和风扇
+tbctl drivers             # 扬声器 / 麦克风驱动状态
+```
+
+## 常见问题
+
+- **“驱动未加载”：** 检查 `config.plist` 里的 kext 条目，并确认 YogaSMC 已停用。
+- **没有温度或风扇读数：** 需要 EFI 中的 ThinkBookVPC 为 1.2.0 或更高版本。
+- **电池信息为空：** 添加 `SMCBatteryManager.kext`（VirtualSMC）和 ECEnabler。
+- **出现异常：** 从 `config.plist` 中删除 kext 条目并重启。
+
+## 编译
+
+需要 Xcode 16 或更高版本。
+
+```bash
+bash build.sh       # dist/ThinkBookVPC.kext、ThinkBookToolbox.app、tbctl
+bash make-dmg.sh    # dist/ThinkBookToolbox-<版本>.dmg
+```
+
+工作原理和逆向分析过程见 [docs/details.md](docs/details.md) 和
+[docs/vantage-reverse-engineering.md](docs/vantage-reverse-engineering.md)（英文）。
+
+kext 只允许一组固定的固件调用，参数与 Vantage 一致；另外只读地读取 EC 中的温度和风扇数据，
+从不直接写入 EC。
+
+与联想无关。使用风险自负。
