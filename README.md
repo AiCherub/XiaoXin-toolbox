@@ -13,8 +13,6 @@ through OpenCore. It lives in the menu bar.
 - **Keyboard:** Fn lock, backlight, working F1/F4 mute keys and lights, F10 / PrtSc screenshot keys
 - **Desktop widget** showing power mode, temperatures, fans and speaker tuning
 - **Drivers window** that checks and installs the [speaker](https://github.com/pandariayu/ThinkBook16p-Gen4-macOS-Speakers) and [microphone](https://github.com/pandariayu/ThinkBook16p-Gen4-macOS-Microphone) drivers
-- **Updates itself** from this repo's releases
-- English and Simplified Chinese
 
 ## Install
 
