@@ -32,13 +32,6 @@ through OpenCore. It lives in the menu bar.
 
 Your macOS account must be an administrator. The DMG's *READ ME FIRST.txt* has the same steps.
 
-## Updates
-
-The app checks GitHub for new releases. When one is out, the panel shows **Update available**
-and a dialog offers to install it; the app replaces itself and restarts. Click the version
-number in the panel to check by hand. A new kext, if a release has one, still has to be copied
-to your EFI.
-
 ## Notes
 
 - **Speaker tuning** needs macOS 14.2+ and asks once for *System Audio Recording*; audio is
