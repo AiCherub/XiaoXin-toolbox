@@ -50,6 +50,8 @@ For the ThinkBook 16p G4 IRH (21J8) running macOS through OpenCore.
 
 2. APP
    - Drag "ThinkBook Toolbox" onto Applications and open it; it lives in the menu bar.
+   - Later versions install themselves: when one is out, the app shows "Update available"
+     and a Software Update dialog. (A new kext still has to be copied to your EFI.)
    - The app is not notarised. If macOS blocks it, right-click > Open, or run:
        xattr -dr com.apple.quarantine "/Applications/ThinkBookToolbox.app"
 

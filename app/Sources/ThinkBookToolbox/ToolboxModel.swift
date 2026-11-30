@@ -1,4 +1,5 @@
 import Foundation
+import AppKit
 import ServiceManagement
 import ThinkBookKit
 import ThinkBookAudio
@@ -55,6 +56,7 @@ final class ToolboxModel: ObservableObject {
         speakerEQ.onOutputChange = { [weak self] v in self?.speakerOutputIsBuiltIn = v }
         speakerTuning = UserDefaults.standard.bool(forKey: "speakerTuning")
         speakerEQ.setEnabled(speakerTuning)   // didSet does not run inside init
+        startUpdateChecks()
     }
 
     // MARK: Speaker tuning (Dolby replacement)
@@ -77,6 +79,65 @@ final class ToolboxModel: ObservableObject {
             speakerEQ.profile = speakerProfile
             publishWidget()
         }
+    }
+
+    // MARK: Updates (GitHub releases, installed from inside the app)
+
+    @Published private(set) var update: AppRelease?
+    @Published private(set) var updateStatus: String?
+    @Published private(set) var updating = false
+    private var dismissedUpdate: String?
+    private var updateTimer: Timer?
+
+    func startUpdateChecks() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in self?.checkForUpdates() }
+        updateTimer = Timer.scheduledTimer(withTimeInterval: 6 * 3600, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.checkForUpdates() }
+        }
+    }
+
+    /// Automatic checks are silent unless they find a release you haven't put off with "Later";
+    /// then the Software Update dialog opens. A user-initiated check always opens it.
+    func checkForUpdates(userInitiated: Bool = false) {
+        guard !updating else { UpdateWindow.shared.show(self); return }
+        if userInitiated {
+            dismissedUpdate = nil
+            updateStatus = L("Checking for updates…")
+            UpdateWindow.shared.show(self)
+        }
+        Task { @MainActor in
+            do {
+                let r = try await Updater.check()
+                update = r
+                updateStatus = (r == nil && userInitiated) ? L("ThinkBook Toolbox is up to date.") : nil
+                if let r, userInitiated || r.version != dismissedUpdate { UpdateWindow.shared.show(self) }
+            } catch {
+                if userInitiated { update = nil; updateStatus = "\(error)" }
+            }
+        }
+    }
+
+    func installUpdate() {
+        guard let r = update, !updating else { return }
+        updating = true
+        Task { @MainActor in
+            do {
+                try await Updater.install(r) { s in Task { @MainActor [weak self] in self?.updateStatus = s } }
+                updateStatus = L("Restarting…")
+                try? await Task.sleep(nanoseconds: 300_000_000)
+                NSApplication.shared.terminate(nil)
+            } catch {
+                updating = false
+                updateStatus = "\(error)"
+            }
+        }
+    }
+
+    /// "Later": don't pop up again for this version until the next launch (the version label in
+    /// the panel stays highlighted, so it's one click away).
+    func dismissUpdate() {
+        dismissedUpdate = update?.version
+        updateStatus = nil
     }
 
     // MARK: Desktop widget

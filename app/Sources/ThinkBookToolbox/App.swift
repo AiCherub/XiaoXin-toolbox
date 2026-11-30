@@ -16,6 +16,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let i = args.firstIndex(of: "--snapshot-menu"), i + 1 < args.count {
             snapshot(ToolboxView().environmentObject(ToolboxModel()), size: NSSize(width: 340, height: 900), to: args[i + 1]); return
         }
+        // Debug: `--update-now` checks GitHub and installs a newer release straight away,
+        // printing each step (same code path as the Update button).
+        if args.contains("--update-now") {
+            Task { @MainActor in
+                do {
+                    print("current", Updater.currentVersion)
+                    guard let r = try await Updater.check() else { print("up to date"); NSApp.terminate(nil); return }
+                    print("found", r.version)
+                    try await Updater.install(r) { print($0) }
+                    print("installed; quitting for the swap")
+                } catch { print("error:", error) }
+                fflush(stdout)
+                NSApp.terminate(nil)
+            }
+            return
+        }
         guard args.contains("--drivers") else { return }
         let w = NSWindow(contentViewController: NSHostingController(rootView: DriversView()))
         w.title = L("ThinkBook Drivers")
@@ -104,12 +120,25 @@ struct ToolboxView: View {
         HStack {
             Text("ThinkBook Toolbox").font(.headline)
             Spacer()
-            // App version. (A missing driver is already shown as an orange warning below the header.)
-            Text(verbatim: "v" + (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"))
-                .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                .help(model.isConnected ? L("Driver connected") : L("Driver not connected"))
+            // App version; click to check for updates. (A missing driver is already shown as an
+            // orange warning below the header.)
+            // Highlighted when an update is waiting; click to open the Software Update dialog.
+            Button { model.checkForUpdates(userInitiated: true) } label: {
+                HStack(spacing: 3) {
+                    if model.update != nil {
+                        Image(systemName: "arrow.down.circle.fill")
+                        Text("Update available").font(.caption.weight(.semibold))
+                    } else {
+                        Text(verbatim: "v" + Updater.currentVersion).font(.caption.monospacedDigit())
+                    }
+                }
+                .foregroundStyle(model.update != nil ? Color.accentColor : .secondary)
+            }
+            .buttonStyle(.plain)
+            .help(model.update.map { L("Version %@ is available", $0.version) } ?? L("Check for updates"))
         }
     }
+
 
     private var batterySection: some View {
         card {

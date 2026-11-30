@@ -55,6 +55,17 @@ Grab `ThinkBookToolbox-<version>.dmg` from the
 the OpenCore kext, `tbctl` and a "READ ME FIRST.txt" with the install steps below.
 The app is ad-hoc signed, not notarised: if macOS blocks it, right-click → Open.
 
+### Updates
+
+From 1.7.0 the app updates itself from these GitHub releases. It checks shortly after launch and
+every 6 hours; when there's a newer release the panel's top-right corner says *Update available*
+and a **Software Update** dialog opens with the release notes (*Later* waits until the next
+launch). *Update* downloads the release DMG and its `.sha256`, checks the hash, checks the app
+inside (bundle id, version, a valid signature with the app's designated requirement), swaps it in
+place (the old copy goes to the Trash) and restarts. Click the version in the top-right corner to
+check by hand. Kext updates are not installed automatically: copy the new kext to your EFI.
+The checks catch a broken or wrong download; trust is GitHub + HTTPS, as with a manual download.
+
 ## Build (on the Mac)
 
 Needs Xcode 16 or newer (Xcode 26 for Tahoe is fine).
