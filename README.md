@@ -5,6 +5,14 @@
 A Lenovo Vantage replacement for the **ThinkBook 16p G4 IRH (21J8)** running macOS Tahoe
 through OpenCore. It lives in the menu bar.
 
+> [!CAUTION]
+> **Using the NullMoth (1401) NVIDIA driver?** As of December 2026, users in Chinese Hackintosh
+> communities report that it may have damaged some RTX 30–50 series GPUs. The suspected cause is
+> the GPU firmware (GSP) taking over power management. This is **not confirmed**, but until it is
+> resolved, use that driver at your own risk, avoid heavy GPU loads in macOS, and keep an eye on
+> the GPU temperature in the toolbox's Power mode section. ThinkBook Toolbox itself does not
+> install or need that driver.
+
 ## Features
 
 - **Battery:** conservation mode (stops at about 80%), rapid charge, always-on USB, plus charge, health, cycles and temperature
@@ -13,8 +21,6 @@ through OpenCore. It lives in the menu bar.
 - **Keyboard:** Fn lock, backlight, working F1/F4 mute keys and lights, F10 / PrtSc screenshot keys
 - **Desktop widget** showing power mode, temperatures, fans and speaker tuning
 - **Drivers window** that checks and installs the [speaker](https://github.com/pandariayu/ThinkBook16p-Gen4-macOS-Speakers) and [microphone](https://github.com/pandariayu/ThinkBook16p-Gen4-macOS-Microphone) drivers
-- **Updates itself** from this repo's releases
-- English and Simplified Chinese
 
 ## Install
 
@@ -31,13 +37,6 @@ through OpenCore. It lives in the menu bar.
    it under `ACPI → Add`.
 
 Your macOS account must be an administrator. The DMG's *READ ME FIRST.txt* has the same steps.
-
-## Updates
-
-The app checks GitHub for new releases. When one is out, the panel shows **Update available**
-and a dialog offers to install it; the app replaces itself and restarts. Click the version
-number in the panel to check by hand. A new kext, if a release has one, still has to be copied
-to your EFI.
 
 ## Notes
 

@@ -142,6 +142,9 @@ struct DriversView: View {
                             Button("Install…", action: model.applySpeakers).buttonStyle(.borderedProminent)
                         }
                     }
+                    if model.speakers.isSupportedHardware == false {
+                        unavailable("Not available: the speaker setup is only for the ThinkBook 16p G4 IRH (codec 17AA:38AB). This laptop has a different codec, so installing it could leave the speakers silent.")
+                    }
                     if let p = model.prepared {
                         VStack(alignment: .leading, spacing: 2) {
                             ForEach(p.kextsToCopy, id: \.self) { Text("• Copy \($0)") }
@@ -198,6 +201,16 @@ struct DriversView: View {
                     }
                 }
             }
+            if !model.mic.kextInstalled {
+                switch model.mic.isSupportedHardware {
+                case false?:
+                    unavailable("Not available: this driver is only for the ThinkBook 16p G4 IRH (Intel audio 8086:51CA, subsystem 17AA:384D). This laptop has a different audio controller.")
+                case nil:
+                    unavailable("Not available yet: the audio controller could not be identified.")
+                default:
+                    EmptyView()
+                }
+            }
             if model.mic.kextInstalled && model.mic.loadedVersion == nil {
                 Button("Open Privacy & Security") {
                     NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension")!)
@@ -207,6 +220,14 @@ struct DriversView: View {
     }
 
     // MARK: Pieces
+
+    /// Explains why an install button is disabled.
+    private func unavailable(_ text: LocalizedStringKey) -> some View {
+        Label(text, systemImage: "exclamationmark.triangle.fill")
+            .font(.caption)
+            .foregroundStyle(.orange)
+            .fixedSize(horizontal: false, vertical: true)
+    }
 
     private func card<Actions: View>(_ title: LocalizedStringKey, _ symbol: String, working: Bool,
                                      checks: [DriverCheck], @ViewBuilder actions: () -> Actions) -> some View {

@@ -5,6 +5,12 @@
 适用于 **ThinkBook 16p G4 IRH (21J8)** 的 Lenovo Vantage 替代品，在通过 OpenCore 运行的
 macOS Tahoe 上使用。程序常驻菜单栏。
 
+> [!CAUTION]
+> **正在使用 NullMoth（1401）NVIDIA 驱动？** 截至 2026 年 12 月，国内黑苹果社区有用户反馈该驱动
+> 可能导致部分 RTX 30–50 系列显卡损坏，初步怀疑与 GPU 固件（GSP）接管电源管理有关。此问题
+> **尚未证实**，但在解决之前，请自行承担使用风险，避免在 macOS 中进行高负载的显卡任务，并留意
+> 本工具「性能模式」中显示的 GPU 温度。ThinkBook Toolbox 本身不会安装、也不需要该驱动。
+
 ## 功能
 
 - **电池：** 养护模式（充到约 80% 停止）、快速充电、USB 常供电，以及电量、健康度、循环次数和温度
@@ -13,8 +19,6 @@ macOS Tahoe 上使用。程序常驻菜单栏。
 - **键盘：** Fn 锁定、键盘背光、F1/F4 静音键及指示灯、F10 / PrtSc 截屏键
 - **桌面小组件：** 显示性能模式、温度、风扇和扬声器调校
 - **驱动窗口：** 检查并安装[扬声器](https://github.com/pandariayu/ThinkBook16p-Gen4-macOS-Speakers)和[麦克风](https://github.com/pandariayu/ThinkBook16p-Gen4-macOS-Microphone)驱动
-- **自动更新：** 从本仓库的 Releases 获取新版本
-- 支持英文和简体中文
 
 ## 安装
 
@@ -31,12 +35,6 @@ macOS Tahoe 上使用。程序常驻菜单栏。
    `ACPI → Add` 中添加。
 
 你的 macOS 账户必须是管理员。DMG 里的 *READ ME FIRST.txt* 也有同样的步骤。
-
-## 更新
-
-应用会在 GitHub 上检查新版本。有新版本时，面板会显示 **有可用更新**，并弹出对话框提示安装；
-应用会自动替换自身并重新启动。点按面板里的版本号可以手动检查。如果新版本带有新的 kext，
-仍需手动复制到 EFI。
 
 ## 说明
 
