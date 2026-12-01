@@ -24,6 +24,12 @@ typedef struct {
     float leveler_amount;                 // 0 (off) .. 10
     float dialog_amount;                  // 0 (off) .. 10
     float limiter_ceiling_db;             // final peak ceiling (dBFS), e.g. -1
+    // Wider soundstage, our stand-in for Dolby's surround decoder + surround boost + partial
+    // virtualizer. Works only on the side (L-R) signal between 200 Hz and 8 kHz, so centred
+    // sound (voices, bass) is untouched. All zero = off.
+    float surround_boost_db;              // extra level for the side band (Dolby surround-boost), capped so side <= centre
+    float virtualizer_amount;             // 0..1 crosstalk-cancellation strength on the side band
+    float virtualizer_angle_deg;          // speaker angle used for the crosstalk delay (Dolby tuning: 10)
 } tb_dsp_params;
 
 typedef struct tb_dsp tb_dsp;

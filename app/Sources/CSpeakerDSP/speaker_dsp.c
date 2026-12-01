@@ -1,5 +1,9 @@
 #include "speaker_dsp.h"
 
+#ifndef LO_FLOOR
+#define LO_FLOOR 0.7   /* low band may be turned down by at most ~3 dB before the full-band limiter helps */
+#endif
+
 #include <math.h>
 #include <stdatomic.h>
 #include <stdlib.h>
@@ -24,6 +28,11 @@ typedef struct {
     double ceiling;         // linear
     double leveler_k;       // 0 = off
     double leveler_max_db;
+    int    wide_on;
+    biquad side_hp, side_lp;    // 200 Hz .. 8 kHz band of the side signal
+    double side_gain;           // surround boost, linear
+    double xtc_a;               // crosstalk cancellation feedback (0 = off)
+    int    xtc_delay;           // samples
 } coeffs;
 
 struct tb_dsp {
@@ -39,8 +48,13 @@ struct tb_dsp {
     double bass_env, bass_gain;
     double lev_rms, lev_gain_db;
     double lim_gain;
+    double lo_gain;                 // low-band-first peak control
+    bq_state side_hp_s, side_lp_s;
+    double rms_mid, rms_side, side_g;
+    double xtc_buf[64];
+    int    xtc_pos;
 
-    double att_bass, rel_bass, rel_lim, lev_att, lev_rel, lev_smooth;
+    double att_bass, rel_bass, rel_lim, att_lo, lev_att, lev_rel, lev_smooth, wide_rms, wide_smooth;
 
     // Analysis ring (single producer: audio thread; single consumer: analysis thread).
     float *ring;
@@ -91,6 +105,12 @@ static inline double run(const biquad *b, bq_state *s, double x) {
     s->z1 = b->b1 * x - b->a1 * y + s->z2;
     s->z2 = b->b2 * x - b->a2 * y;
     return y;
+}
+
+static biquad highpass(double fs, double f, double q) {
+    double w0 = 2.0 * kPi * f / fs, alpha = sin(w0) / (2.0 * q), c = cos(w0), a0 = 1.0 + alpha;
+    biquad b = { (1.0 + c) / 2.0 / a0, -(1.0 + c) / a0, (1.0 + c) / 2.0 / a0, (-2.0 * c) / a0, (1.0 - alpha) / a0 };
+    return b;
 }
 
 static double tc(double fs, double ms) { return 1.0 - exp(-1.0 / (fs * ms / 1000.0)); }
@@ -148,6 +168,17 @@ static void build(double fs, const tb_dsp_params *p, coeffs *c) {
     c->ceiling = pow(10.0, p->limiter_ceiling_db / 20.0);
     c->leveler_k = p->leveler_amount > 0.05f ? p->leveler_amount / 20.0 : 0.0; // 0..0.5
     c->leveler_max_db = 0.9 * p->leveler_amount;                             // up to +9 dB
+
+    c->side_gain = pow(10.0, (p->surround_boost_db > 0 ? p->surround_boost_db : 0) / 20.0);
+    double amt = p->virtualizer_amount < 0 ? 0 : p->virtualizer_amount > 1 ? 1 : p->virtualizer_amount;
+    c->xtc_a = 0.3 * amt;
+    // Interaural delay for speakers at +/- angle: r/c * (theta + sin theta), head radius 8.75 cm.
+    double th = (p->virtualizer_angle_deg > 1 ? p->virtualizer_angle_deg : 10.0) * kPi / 180.0;
+    int dly = (int)lround(fs * 0.0875 / 343.0 * (th + sin(th)));
+    c->xtc_delay = dly < 1 ? 1 : dly > 63 ? 63 : dly;
+    c->wide_on = c->side_gain > 1.001 || c->xtc_a > 0.001;
+    c->side_hp = highpass(fs, 200.0, 0.7071);
+    c->side_lp = lowpass(fs, 8000.0, 0.7071);
 }
 
 tb_dsp *tb_dsp_create(double sample_rate) {
@@ -157,10 +188,14 @@ tb_dsp *tb_dsp_create(double sample_rate) {
     d->att_bass = tc(d->fs, 5);
     d->rel_bass = tc(d->fs, 150);
     d->rel_lim = tc(d->fs, 80);
+    d->att_lo = tc(d->fs, 2);
     d->lev_att = tc(d->fs, 60);
     d->lev_rel = tc(d->fs, 600);
     d->lev_smooth = tc(d->fs, 150);
-    d->bass_gain = 1; d->lim_gain = 1;
+    d->wide_rms = tc(d->fs, 120);
+    d->wide_smooth = tc(d->fs, 200);
+    d->side_g = 1;
+    d->bass_gain = 1; d->lim_gain = 1; d->lo_gain = 1;
     d->lev_rms = 1e-6;
     d->active.bypass = 1;
     atomic_init(&d->seq, 0);
@@ -212,8 +247,19 @@ static void take_pending(tb_dsp *d) {
         memset(d->eq_s, 0, sizeof d->eq_s);
         memset(&d->dialog_s, 0, sizeof d->dialog_s);
         memset(d->bass_s, 0, sizeof d->bass_s);
-        d->bass_env = 0; d->bass_gain = 1; d->lim_gain = 1; d->lev_gain_db = 0;
+        d->bass_env = 0; d->bass_gain = 1; d->lim_gain = 1; d->lo_gain = 1; d->lev_gain_db = 0;
+        memset(&d->side_hp_s, 0, sizeof d->side_hp_s); memset(&d->side_lp_s, 0, sizeof d->side_lp_s);
+        memset(d->xtc_buf, 0, sizeof d->xtc_buf); d->rms_mid = d->rms_side = 0; d->side_g = 1;
     }
+}
+
+/// Gain (0…1) for the low band so that |g·lo + hi| stays within `ceiling`.
+static double lo_gain_needed(double lo, double hi, double ceiling) {
+    double x = lo + hi;
+    if (fabs(x) <= ceiling || lo == 0.0) return 1.0;
+    double target = x > 0 ? ceiling : -ceiling;
+    double g = (target - hi) / lo;
+    return g < 0 ? 0 : g > 1 ? 1 : g;
 }
 
 void tb_dsp_process(tb_dsp *d, const float *inL, const float *inR, int in_stride,
@@ -278,6 +324,29 @@ void tb_dsp_process(tb_dsp *d, const float *inL, const float *inR, int in_stride
             l = mid + side; r = mid - side;
         }
 
+        // Wider soundstage: boost the side band (surround boost, with a "surround compressor" that
+        // never lets it get louder than the centre), then a recursive crosstalk canceller on it so
+        // the stereo image spreads beyond the two closely spaced speakers. Mono input: side = 0,
+        // nothing changes.
+        if (c->wide_on) {
+            double mid = 0.5 * (l + r), side = 0.5 * (l - r);
+            double band = run(&c->side_lp, &d->side_lp_s, run(&c->side_hp, &d->side_hp_s, side));
+            d->rms_mid += d->wide_rms * (mid * mid - d->rms_mid);
+            d->rms_side += d->wide_rms * (band * band - d->rms_side);
+            double cap = sqrt((d->rms_mid + 1e-10) / (d->rms_side + 1e-10));
+            double want = c->side_gain < cap ? c->side_gain : cap;
+            if (want < 1.0) want = 1.0;
+            d->side_g += d->wide_smooth * (want - d->side_g);
+            double y = band * d->side_g;
+            if (c->xtc_a > 0) {
+                y += c->xtc_a * d->xtc_buf[(d->xtc_pos - c->xtc_delay + 64) & 63];
+                d->xtc_buf[d->xtc_pos] = y;
+                d->xtc_pos = (d->xtc_pos + 1) & 63;
+            }
+            side = (side - band) + y;
+            l = mid + side; r = mid - side;
+        }
+
         l *= c->boost; r *= c->boost;
 
         // Bass protection: split off the low band and keep it under its ceiling.
@@ -287,10 +356,25 @@ void tb_dsp_process(tb_dsp *d, const float *inL, const float *inR, int in_stride
         d->bass_env += (pk > d->bass_env ? d->att_bass : d->rel_bass) * (pk - d->bass_env);
         double want = d->bass_env > c->bass_limit ? c->bass_limit / d->bass_env : 1.0;
         d->bass_gain += (want < d->bass_gain ? d->att_bass : d->rel_bass) * (want - d->bass_gain);
-        l = (l - lowL) + lowL * d->bass_gain;
-        r = (r - lowR) + lowR * d->bass_gain;
+        double loL = lowL * d->bass_gain, loR = lowR * d->bass_gain;
+        double hiL = l - lowL, hiR = r - lowR;
 
-        // Peak limiter (instant attack, smooth release) + safety clip.
+        // Low-band-first peak control, like Dolby's per-band regulator: when the mix would go
+        // over the ceiling, turn the low band (below bass_xover_hz) down first, so loud bass
+        // (timpani, low brass) doesn't pull the treble down with it.
+        // The low band is turned down by at most LO_FLOOR (so loud passages keep their bass) and
+        // ramps over ~2 ms instead of jumping; the full-band limiter below shares any remaining excess.
+        double want_lo = lo_gain_needed(loL, hiL, c->ceiling);
+        double want_lo_r = lo_gain_needed(loR, hiR, c->ceiling);
+        if (want_lo_r < want_lo) want_lo = want_lo_r;
+        if (want_lo < LO_FLOOR) want_lo = LO_FLOOR;
+        if (want_lo < d->lo_gain) d->lo_gain += d->att_lo * (want_lo - d->lo_gain);
+        else d->lo_gain += d->rel_lim * (1.0 - d->lo_gain);
+        l = hiL + loL * d->lo_gain;
+        r = hiR + loR * d->lo_gain;
+
+        // Full-band peak limiter: only acts when the upper band alone is over the ceiling
+        // (instant attack, smooth release), then a safety clip.
         double peak = fabs(l) > fabs(r) ? fabs(l) : fabs(r);
         if (peak * d->lim_gain > c->ceiling) d->lim_gain = c->ceiling / peak;
         else d->lim_gain += d->rel_lim * (1.0 - d->lim_gain);

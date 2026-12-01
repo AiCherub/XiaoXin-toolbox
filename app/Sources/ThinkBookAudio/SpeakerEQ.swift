@@ -67,9 +67,9 @@ public final class SpeakerEQ {
     }
     public var onDynamicContent: ((DynamicContent?) -> Void)?
 
-    struct Adapt: Equatable { var dialog: Float; var leveler: Float; var ieq: Float }
-    /// Dolby's own Dynamic values (dialog 5, leveler 3, full Intelligent EQ) until it has heard something.
-    static let adaptDefault = Adapt(dialog: 5, leveler: 3, ieq: 1)
+    struct Adapt: Equatable { var dialog: Float; var leveler: Float; var wide: Float }
+    /// Dolby's own Dynamic values (dialog 5, leveler 3, full width) until it has heard something.
+    static let adaptDefault = Adapt(dialog: 5, leveler: 3, wide: 1)
     private var adapt = adaptDefault
     private var adaptTarget = adaptDefault
     private var speechLevel: Float = 0.5
@@ -77,10 +77,12 @@ public final class SpeakerEQ {
     private var adaptTimer: Timer?
     private var decimation = 1
 
-    /// music (0) … speech (1)  →  dialogue boost, volume leveler, Intelligent EQ strength.
+    /// music (0) … speech (1)  →  dialogue boost, volume leveler. (A fixed "Intelligent EQ" treble
+    /// cut was tried in 1.8.0 and removed: it dulled orchestral treble compared with Windows.)
     /// The small floors keep the dialogue/leveler stages from switching fully off and on.
     static func adaptFor(speech s: Float) -> Adapt {
-        Adapt(dialog: 0.2 + 6.8 * s, leveler: 0.2 + 4.8 * s, ieq: 1 - 0.6 * s)
+        // Speech also narrows the soundstage (like Dolby's virtualizer steering), keeping voices focused.
+        Adapt(dialog: 0.2 + 6.8 * s, leveler: 0.2 + 4.8 * s, wide: 1 - 0.6 * s)
     }
 
     private func updateAdaptive() {
@@ -137,7 +139,7 @@ public final class SpeakerEQ {
         func step(_ v: Float, _ t: Float, _ maxStep: Float) -> Float { v + max(-maxStep, min(maxStep, t - v)) }
         let next = Adapt(dialog: step(adapt.dialog, adaptTarget.dialog, 0.15),
                          leveler: step(adapt.leveler, adaptTarget.leveler, 0.1),
-                         ieq: step(adapt.ieq, adaptTarget.ieq, 0.03))
+                         wide: step(adapt.wide, adaptTarget.wide, 0.03))
         if next != adapt { adapt = next; pushParams() }
     }
 
@@ -241,17 +243,23 @@ public final class SpeakerEQ {
         }
         withUnsafeMutableBytes(of: &p.eq_db) { raw in
             let b = raw.bindMemory(to: Float.self)
-            let k = profile == .dynamic ? (adapt?.ieq ?? 1) : 0
-            for i in 0..<Int(TB_DSP_BANDS) {
-                let ieq = DolbyTuning.dynamicIEQ[i] * k
-                b[i] = t.eqLeft[i] + ieq; b[Int(TB_DSP_BANDS) + i] = t.eqRight[i] + ieq
-            }
+            for i in 0..<Int(TB_DSP_BANDS) { b[i] = t.eqLeft[i]; b[Int(TB_DSP_BANDS) + i] = t.eqRight[i] }
         }
         p.boost_db = t.boostDB
         p.bass_limit_db = t.bassLimitDB
         p.bass_xover_hz = 850
         p.leveler_amount = adapt?.leveler ?? t.leveler
         p.dialog_amount = adapt?.dialog ?? t.dialog
+        // Wider soundstage, per Lenovo's Dolby tuning: Dynamic and Movie have the surround decoder on
+        // with surround-boost 96 (= 6 dB); Game has the decoder on without boost; Music and Voice off.
+        // Virtualizer speaker angle 10 degrees in every profile.
+        let w = adapt?.wide ?? 1
+        switch profile {
+        case .dynamic, .movie: p.surround_boost_db = 6 * w; p.virtualizer_amount = w
+        case .game: p.surround_boost_db = 0; p.virtualizer_amount = 1
+        case .music, .voice: p.surround_boost_db = 0; p.virtualizer_amount = 0
+        }
+        p.virtualizer_angle_deg = 10
         p.limiter_ceiling_db = -1
         return p
     }

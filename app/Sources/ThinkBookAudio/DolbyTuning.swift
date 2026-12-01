@@ -4,12 +4,6 @@
 enum DolbyTuning {
     static let bandHz: [Float] = [47, 141, 234, 328, 469, 656, 844, 1031, 1313, 1688, 2250, 3000, 3750, 4688, 5813, 7125, 9000, 11250, 13875, 19688]
 
-    /// Dynamic mode's extra EQ. On Windows, Dynamic turns on Dolby's adaptive "Intelligent EQ"
-    /// (ieq_balanced target, amount 10); the other modes don't. The real thing adapts to the
-    /// content; this is a fixed, gentle stand-in: the shape of the ieq_balanced target
-    /// (relative to its 141 Hz–5.8 kHz average) at 30%, limited to ±3 dB.
-    static let dynamicIEQ: [Float] = [-0.75, -0.5, 0.5, 0.5, 0.25, 0, 0, 0, 0.25, 0.25, 0.5, 0.25, 0, -0.75, -1, -1.75, -2.25, -3, -3, -3]
-
     struct Profile {
         let eqLeft: [Float]
         let eqRight: [Float]

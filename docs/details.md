@@ -128,13 +128,13 @@ rebuilds it: menu → **Sound** → *Speaker tuning*, then pick a mode.
 Values per mode come from Lenovo's Dolby tuning XML
 (`dax3_ext_rtk…DEV_0287_SUBSYS_17AA38AB…xml`):
 
-| Mode | Boost | Volume leveler | Dialogue enhancer | Extra EQ |
-|---|---|---|---|---|
-| Dynamic | +4 dB | adaptive | adaptive | Intelligent EQ stand-in, adaptive |
-| Movie | +4 dB | 3 | 5 | – |
-| Music | +6 dB | off | off | – |
-| Game | +4 dB | off | off | – |
-| Voice | +6 dB | off | 3 | flatter bass curve |
+| Mode | Boost | Volume leveler | Dialogue enhancer | Wider soundstage | Extra EQ |
+|---|---|---|---|---|---|
+| Dynamic | +4 dB | adaptive | adaptive | surround +6 dB + virtualizer, narrower for speech | – |
+| Movie | +4 dB | 3 | 5 | surround +6 dB + virtualizer | – |
+| Music | +6 dB | off | off | off | – |
+| Game | +4 dB | off | off | virtualizer only | – |
+| Voice | +6 dB | off | 3 | off | flatter bass curve |
 
 ### Adaptive Dynamic
 
@@ -154,14 +154,43 @@ The app does the same with its own, much simpler parts (no Dolby code):
    `rapping`, `choir_singing` and common instruments).
 3. The speech share (speech ÷ (speech + music)) is smoothed over a few seconds. Silence and
    windows that are neither are ignored, so the last setting stays.
-4. It sets music (0) … speech (1) → dialogue 0.2 … 7, leveler 0.2 … 5, Intelligent EQ 100 … 40%,
-   moving a small step every 0.25 s so changes fade in instead of jumping. The panel shows
+4. It sets music (0) … speech (1) → dialogue 0.2 … 7, leveler 0.2 … 5, moving a small step every
+   0.25 s so changes fade in instead of jumping. The panel shows
    *Dynamic hears: speech / music / mixed*.
 
-The Intelligent EQ stand-in is static: the shape of the `ieq_balanced` target (relative to its
-141 Hz–5.8 kHz average) at 30%, limited to ±3 dB (about −1 to −3 dB above 6 kHz, slight low-mid
-lift). The three IEQ target curves are now in `docs/data/dolby-tuning-17AA38AB.json`.
-Surround compressor and virtualizer steering are not reproduced.
+Intelligent EQ is not reproduced. 1.8.0 tried a fixed stand-in (30% of the `ieq_balanced`
+target's shape), but it cut 1–3 dB above 6 kHz and made orchestral treble duller than on Windows,
+so 1.9.0 removed it. Dolby's IEQ adapts to the content and doesn't simply cut treble. The three IEQ
+target curves stay in `docs/data/dolby-tuning-17AA38AB.json` for reference. Surround compressor and
+virtualizer steering are not reproduced either.
+
+### Wider soundstage (1.9.0)
+
+Lenovo's tuning turns on Dolby's surround decoder with `surround-boost` 96 (= 6 dB) for Dynamic and
+Movie, the decoder without boost for Game, and nothing for Music and Voice, with the virtualizer's
+speaker angle at 10° in every profile. The app's own stand-in (not Dolby's algorithm):
+
+1. Split into mid (L+R) and side (L−R). Only the side band between 200 Hz and 8 kHz is touched, so
+   centred sound (voices, bass) and mono material are left exactly as they are.
+2. **Surround boost:** raise that side band by the profile's value, with a "surround compressor"
+   that never lets it get louder than the mid signal (no hollow sound on already-wide recordings).
+3. **Virtualizer:** a gentle recursive crosstalk canceller on the side band (feedback 0.3, delay
+   from the 10° speaker angle: ~4 samples at 48 kHz), which spreads the image beyond the two
+   closely spaced speakers.
+4. In Dynamic, the width follows what it hears: full for music, down to 40% for speech.
+
+Checks: mono input is bit-identical with and without widening; typical stereo music gets about
++6–9 dB more side signal but stays below the centre; left-only tones and loud noise stay stable and
+under the ceiling.
+
+### Peak control (1.9.0)
+
+After the loudness boost, peaks are kept under −1 dBFS by turning the **low band (below 850 Hz)
+down first, by at most about 3 dB** (ramped over ~2 ms), like Dolby's per-band speaker regulator;
+the full-band limiter shares anything beyond that. This keeps loud bass from pulling the treble
+down without thinning the bass. (A first try that only ever cut the low band lost up to 12 dB of
+bass in very loud passages.) Measured with a loud test tutti, Music mode: 80 Hz −2.9 dB (1.8.1:
+−1.5 dB), 7 kHz +8.8 dB (1.8.1: +8.2 dB); Dynamic hearing music keeps 7 kHz at +8.8 dB (1.8.1: +7.3 dB).
 
 Measured on the i9-13900H: the app uses about 2% of one core with tuning in a fixed mode and about
 5.5% in Dynamic, so the listening costs roughly 3–4% of one core.
