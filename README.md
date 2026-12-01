@@ -9,7 +9,7 @@ through OpenCore. It lives in the menu bar.
 
 - **Battery:** conservation mode (stops at about 80%), rapid charge, always-on USB, plus charge, health, cycles and temperature
 - **Power mode:** Battery Saving / Intelligent Cooling / Extreme Performance, with CPU and GPU temperature and both fan speeds
-- **Sound:** speaker tuning that rebuilds Lenovo's Dolby speaker settings, with Dynamic, Movie, Music, Game and Voice modes
+- **Sound:** speaker tuning that rebuilds Lenovo's Dolby speaker settings, with Movie, Music, Game and Voice modes and an adaptive Dynamic mode that hears whether you're playing speech or music
 - **Keyboard:** Fn lock, backlight, working F1/F4 mute keys and lights, F10 / PrtSc screenshot keys
 - **Desktop widget** showing power mode, temperatures, fans and speaker tuning
 - **Drivers window** that checks and installs the [speaker](https://github.com/pandariayu/ThinkBook16p-Gen4-macOS-Speakers) and [microphone](https://github.com/pandariayu/ThinkBook16p-Gen4-macOS-Microphone) drivers
@@ -42,7 +42,9 @@ to your EFI.
 ## Notes
 
 - **Speaker tuning** needs macOS 14.2+ and asks once for *System Audio Recording*; audio is
-  processed live, never recorded. It only works on the built-in speakers.
+  processed live, never recorded. It only works on the built-in speakers. **Dynamic** listens with
+  Apple's on-device sound classifier and adjusts dialogue boost, volume leveler and EQ to speech or
+  music, like Dolby's Dynamic mode on Windows.
 - **Widget:** right-click the desktop → *Edit Widgets…* → search *ThinkBook*. Keep the app running.
 - **F10** takes over ⌘⇧S (Save As) while *Screenshot keys* is on.
 

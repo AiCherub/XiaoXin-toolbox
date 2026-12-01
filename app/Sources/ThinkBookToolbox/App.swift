@@ -210,13 +210,18 @@ struct ToolboxView: View {
                         Button { model.speakerProfile = p } label: {
                             VStack(spacing: 4) {
                                 Image(systemName: p.symbol)
-                                Text(p.title).font(.caption2)
+                                Text(p.title).font(.caption2).lineLimit(1).minimumScaleFactor(0.6)
                             }
                             .frame(maxWidth: .infinity, minHeight: 40)
                         }
                         .buttonStyle(.bordered)
                         .tint(p == model.speakerProfile ? Color.accentColor : nil)
                     }
+                }
+                if let c = model.dynamicContent, model.speakerProfile == .dynamic {
+                    Label(L("Dynamic hears: %@ — adjusting dialogue, leveler and EQ", L(c.kind.rawValue)),
+                          systemImage: "waveform.badge.magnifyingglass")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
                 Text(model.speakerStatus.text)
                     .font(.caption)

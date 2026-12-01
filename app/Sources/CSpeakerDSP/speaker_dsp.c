@@ -41,6 +41,13 @@ struct tb_dsp {
     double lim_gain;
 
     double att_bass, rel_bass, rel_lim, lev_att, lev_rel, lev_smooth;
+
+    // Analysis ring (single producer: audio thread; single consumer: analysis thread).
+    float *ring;
+    int ring_size;                  // power of two
+    _Atomic int analysis_on;
+    _Atomic unsigned long ring_w;   // total frames written
+    unsigned long ring_r;           // total frames read (consumer only)
 };
 
 static const double kPi = 3.14159265358979323846;
@@ -158,10 +165,29 @@ tb_dsp *tb_dsp_create(double sample_rate) {
     d->active.bypass = 1;
     atomic_init(&d->seq, 0);
     atomic_init(&d->has_pending, 0);
+    d->ring_size = 1 << 18;                                       // 262144 frames, ~5.4 s at 48 kHz
+    d->ring = calloc((size_t)d->ring_size, sizeof(float));
+    atomic_init(&d->analysis_on, 0);
+    atomic_init(&d->ring_w, 0);
+    if (!d->ring) { free(d); return NULL; }
     return d;
 }
 
-void tb_dsp_destroy(tb_dsp *d) { free(d); }
+void tb_dsp_destroy(tb_dsp *d) { if (d) { free(d->ring); free(d); } }
+
+void tb_dsp_set_analysis(tb_dsp *d, int on) {
+    if (on && !atomic_load(&d->analysis_on)) d->ring_r = atomic_load(&d->ring_w);   // start fresh
+    atomic_store_explicit(&d->analysis_on, on ? 1 : 0, memory_order_release);
+}
+
+int tb_dsp_read_analysis(tb_dsp *d, float *out, int max_frames) {
+    unsigned long w = atomic_load_explicit(&d->ring_w, memory_order_acquire);
+    unsigned long avail = w - d->ring_r;
+    if (avail > (unsigned long)(d->ring_size / 2)) d->ring_r = w - (unsigned long)(d->ring_size / 2);   // fell behind
+    int n = 0;
+    while (d->ring_r < w && n < max_frames) out[n++] = d->ring[d->ring_r++ & (unsigned long)(d->ring_size - 1)];
+    return n;
+}
 
 void tb_dsp_set_params(tb_dsp *d, const tb_dsp_params *p) {
     coeffs c;
@@ -198,6 +224,14 @@ void tb_dsp_process(tb_dsp *d, const float *inL, const float *inR, int in_stride
 #endif
     take_pending(d);
     const coeffs *c = &d->active;
+
+    if (atomic_load_explicit(&d->analysis_on, memory_order_relaxed)) {
+        unsigned long w = atomic_load_explicit(&d->ring_w, memory_order_relaxed);
+        unsigned long mask = (unsigned long)(d->ring_size - 1);
+        for (int i = 0; i < frames; i++)
+            d->ring[(w + (unsigned long)i) & mask] = 0.5f * (inL[i * in_stride] + inR[i * in_stride]);
+        atomic_store_explicit(&d->ring_w, w + (unsigned long)frames, memory_order_release);
+    }
 
     if (c->bypass) {
         for (int i = 0; i < frames; i++) {

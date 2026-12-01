@@ -50,8 +50,12 @@ final class ToolboxModel: ObservableObject {
         }
 
         speakerProfile = SpeakerProfile(rawValue: UserDefaults.standard.string(forKey: "speakerProfile") ?? "") ?? .dynamic
-        speakerEQ.profile = speakerProfile
+        // The short-lived per-app Auto mode was folded into the adaptive Dynamic mode.
+        if UserDefaults.standard.bool(forKey: "speakerAuto") { speakerProfile = .dynamic }
+        UserDefaults.standard.removeObject(forKey: "speakerAuto")
+        applySpeakerProfile()
         speakerEQ.onStatus = { [weak self] s in self?.speakerStatus = s }
+        speakerEQ.onDynamicContent = { [weak self] c in self?.dynamicContent = c }
         speakerOutputIsBuiltIn = speakerEQ.outputIsBuiltInSpeakers
         speakerEQ.onOutputChange = { [weak self] v in self?.speakerOutputIsBuiltIn = v }
         speakerTuning = UserDefaults.standard.bool(forKey: "speakerTuning")
@@ -64,21 +68,29 @@ final class ToolboxModel: ObservableObject {
     private let speakerEQ = SpeakerEQ()
     func askSpeakerPermissionAgain() { speakerEQ.askPermissionAgain() }
     @Published private(set) var speakerStatus: SpeakerEQStatus = .off
+    /// What the adaptive Dynamic mode hears (speech / music / mixed), while it runs.
+    @Published private(set) var dynamicContent: DynamicContent?
     /// The tuning switch is greyed out on any other output (it keeps its on/off setting).
     @Published private(set) var speakerOutputIsBuiltIn = true
     @Published var speakerTuning = false {
         didSet {
             UserDefaults.standard.set(speakerTuning, forKey: "speakerTuning")
             speakerEQ.setEnabled(speakerTuning)
+            applySpeakerProfile()
             publishWidget()
         }
     }
     @Published var speakerProfile: SpeakerProfile = .dynamic {
         didSet {
             UserDefaults.standard.set(speakerProfile.rawValue, forKey: "speakerProfile")
-            speakerEQ.profile = speakerProfile
+            applySpeakerProfile()
             publishWidget()
         }
+    }
+
+    private func applySpeakerProfile() {
+        speakerEQ.profile = speakerProfile
+        publishWidget()
     }
 
     // MARK: Updates (GitHub releases, installed from inside the app)

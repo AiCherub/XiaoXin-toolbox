@@ -57,7 +57,89 @@ public final class SpeakerEQ {
     public private(set) var status: SpeakerEQStatus = .off { didSet { if status != oldValue { onStatus?(status) } } }
     public var onStatus: ((SpeakerEQStatus) -> Void)?
     public private(set) var enabled = false
-    public var profile: SpeakerProfile = .dynamic { didSet { pushParams() } }
+    public var profile: SpeakerProfile = .dynamic { didSet { pushParams(); updateAdaptive() } }
+
+    // MARK: Adaptive Dynamic
+
+    /// What Dynamic hears right now (nil unless Dynamic is running on the speakers).
+    public private(set) var dynamicContent: DynamicContent? {
+        didSet { if dynamicContent != oldValue { onDynamicContent?(dynamicContent) } }
+    }
+    public var onDynamicContent: ((DynamicContent?) -> Void)?
+
+    struct Adapt: Equatable { var dialog: Float; var leveler: Float; var ieq: Float }
+    /// Dolby's own Dynamic values (dialog 5, leveler 3, full Intelligent EQ) until it has heard something.
+    static let adaptDefault = Adapt(dialog: 5, leveler: 3, ieq: 1)
+    private var adapt = adaptDefault
+    private var adaptTarget = adaptDefault
+    private var speechLevel: Float = 0.5
+    private var analyzer: AnyObject?          // ContentAnalyzer on macOS 14.2+
+    private var adaptTimer: Timer?
+    private var decimation = 1
+
+    /// music (0) … speech (1)  →  dialogue boost, volume leveler, Intelligent EQ strength.
+    /// The small floors keep the dialogue/leveler stages from switching fully off and on.
+    static func adaptFor(speech s: Float) -> Adapt {
+        Adapt(dialog: 0.2 + 6.8 * s, leveler: 0.2 + 4.8 * s, ieq: 1 - 0.6 * s)
+    }
+
+    private func updateAdaptive() {
+        guard #available(macOS 14.2, *), profile == .dynamic, let s = session as? TapSession else {
+            stopAdaptive(); return
+        }
+        guard analyzer == nil else { return }
+        // The classifier works at 16 kHz internally; hand it ~16 kHz audio (averaging blocks of
+        // `decimation` samples) so it doesn't have to resample 48 kHz itself.
+        decimation = max(1, Int((s.sampleRate / 16000).rounded()))
+        let a = ContentAnalyzer(sampleRate: s.sampleRate / Double(decimation)) { [weak self] speech, music, audible in
+            Task { @MainActor in self?.heard(speech: speech, music: music, audible: audible) }
+        }
+        guard let a else { return }
+        analyzer = a
+        s.setAnalysis(true)
+        adaptTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.adaptTick() }
+        }
+    }
+
+    private func stopAdaptive() {
+        adaptTimer?.invalidate(); adaptTimer = nil
+        if #available(macOS 14.2, *), let s = session as? TapSession { s.setAnalysis(false) }
+        analyzer = nil
+        adapt = Self.adaptDefault; adaptTarget = Self.adaptDefault; speechLevel = 0.5
+        dynamicContent = nil
+    }
+
+    private func heard(speech: Float, music: Float, audible: Bool) {
+        // Ignore silence and sounds that are neither (alerts, noise): keep the current setting.
+        guard audible, speech + music > 0.15 else { return }
+        let x = speech / (speech + music)
+        speechLevel += 0.5 * (x - speechLevel)           // ~4-6 s smoothing at one result per 3 s
+        adaptTarget = Self.adaptFor(speech: speechLevel)
+        dynamicContent = DynamicContent(speech: speechLevel, kind: DynamicContent.kind(for: speechLevel))
+    }
+
+    /// Every 0.25 s: feed new audio to the analyser and move the settings a small step toward the
+    /// target, so changes fade in over a couple of seconds instead of jumping.
+    private func adaptTick() {
+        guard #available(macOS 14.2, *), let s = session as? TapSession, let a = analyzer as? ContentAnalyzer else { return }
+        let raw = s.readAnalysis(max: Int(s.sampleRate))
+        if decimation == 1 { a.feed(raw) } else {
+            let n = raw.count / decimation
+            var out = [Float](repeating: 0, count: n)
+            for i in 0..<n {
+                var sum: Float = 0
+                for j in 0..<decimation { sum += raw[i * decimation + j] }
+                out[i] = sum / Float(decimation)
+            }
+            a.feed(out)
+        }
+        func step(_ v: Float, _ t: Float, _ maxStep: Float) -> Float { v + max(-maxStep, min(maxStep, t - v)) }
+        let next = Adapt(dialog: step(adapt.dialog, adaptTarget.dialog, 0.15),
+                         leveler: step(adapt.leveler, adaptTarget.leveler, 0.1),
+                         ieq: step(adapt.ieq, adaptTarget.ieq, 0.03))
+        if next != adapt { adapt = next; pushParams() }
+    }
 
     private var session: AnyObject?          // TapSession on macOS 14.2+
     private var listeners: [(AudioObjectID, AudioObjectPropertyAddress, AudioObjectPropertyListenerBlock)] = []
@@ -122,6 +204,7 @@ public final class SpeakerEQ {
             pushParams()
             try s.start()
             status = .running(device: CA.name(dev) ?? "Speakers", sampleRate: s.sampleRate)
+            updateAdaptive()
         } catch {
             teardown()
             status = .failed(L("Could not start: %@", "\(error)"))
@@ -145,10 +228,10 @@ public final class SpeakerEQ {
 
     private func pushParams() {
         guard #available(macOS 14.2, *), let s = session as? TapSession else { return }
-        s.setParams(Self.params(for: profile))
+        s.setParams(Self.params(for: profile, adapt: profile == .dynamic ? adapt : nil))
     }
 
-    static func params(for profile: SpeakerProfile) -> tb_dsp_params {
+    static func params(for profile: SpeakerProfile, adapt: Adapt? = nil) -> tb_dsp_params {
         let t = DolbyTuning.profiles[profile]!
         var p = tb_dsp_params()
         p.bypass = 0
@@ -158,18 +241,23 @@ public final class SpeakerEQ {
         }
         withUnsafeMutableBytes(of: &p.eq_db) { raw in
             let b = raw.bindMemory(to: Float.self)
-            for i in 0..<Int(TB_DSP_BANDS) { b[i] = t.eqLeft[i]; b[Int(TB_DSP_BANDS) + i] = t.eqRight[i] }
+            let k = profile == .dynamic ? (adapt?.ieq ?? 1) : 0
+            for i in 0..<Int(TB_DSP_BANDS) {
+                let ieq = DolbyTuning.dynamicIEQ[i] * k
+                b[i] = t.eqLeft[i] + ieq; b[Int(TB_DSP_BANDS) + i] = t.eqRight[i] + ieq
+            }
         }
         p.boost_db = t.boostDB
         p.bass_limit_db = t.bassLimitDB
         p.bass_xover_hz = 850
-        p.leveler_amount = t.leveler
-        p.dialog_amount = t.dialog
+        p.leveler_amount = adapt?.leveler ?? t.leveler
+        p.dialog_amount = adapt?.dialog ?? t.dialog
         p.limiter_ceiling_db = -1
         return p
     }
 
     private func teardown() {
+        stopAdaptive()
         if #available(macOS 14.2, *), let s = session as? TapSession { s.stop() }
         session = nil
     }
@@ -279,6 +367,15 @@ final class TapSession {
     func setParams(_ p: tb_dsp_params) {
         var p = p
         tb_dsp_set_params(dsp, &p)
+    }
+
+    func setAnalysis(_ on: Bool) { tb_dsp_set_analysis(dsp, on ? 1 : 0) }
+
+    /// Mono input audio written since the last call (one reader: the main thread).
+    func readAnalysis(max: Int) -> [Float] {
+        var out = [Float](repeating: 0, count: max)
+        let n = out.withUnsafeMutableBufferPointer { Int(tb_dsp_read_analysis(dsp, $0.baseAddress, Int32(max))) }
+        return Array(out.prefix(n))
     }
 
     func start() throws {

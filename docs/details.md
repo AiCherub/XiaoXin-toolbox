@@ -123,6 +123,49 @@ rebuilds it: menu → **Sound** → *Speaker tuning*, then pick a mode.
 - Not reproduced: Dolby's Atmos virtualizer. The volume leveler and dialog enhancer are
   simple stand-ins, not Dolby's algorithms.
 
+### Modes
+
+Values per mode come from Lenovo's Dolby tuning XML
+(`dax3_ext_rtk…DEV_0287_SUBSYS_17AA38AB…xml`):
+
+| Mode | Boost | Volume leveler | Dialogue enhancer | Extra EQ |
+|---|---|---|---|---|
+| Dynamic | +4 dB | adaptive | adaptive | Intelligent EQ stand-in, adaptive |
+| Movie | +4 dB | 3 | 5 | – |
+| Music | +6 dB | off | off | – |
+| Game | +4 dB | off | off | – |
+| Voice | +6 dB | off | 3 | flatter bass curve |
+
+### Adaptive Dynamic
+
+In the tuning file, **Dynamic** is the only profile with Dolby *Media Intelligence* steering
+switched on (`mi-dialog-enhancer`, `mi-dv-leveler`, `mi-ieq`, `mi-surround-compressor`,
+`mi-virt-steering-enable = 1`): Dolby analyses the content and moves those effects in real time,
+and turns on Intelligent EQ (`ieq_balanced`, amount 10). It is not a per-app switch; Vantage's
+per-app scenarios are a separate feature (not reproduced here).
+
+The app does the same with its own, much simpler parts (no Dolby code):
+
+1. While Dynamic runs, the DSP copies a mono mix of its input into a lock-free ring buffer
+   (`tb_dsp_set_analysis` / `tb_dsp_read_analysis`, realtime-safe).
+2. Every 0.25 s the app takes the new samples, averages them down to 16 kHz and feeds Apple's
+   on-device classifier (`SoundAnalysis`, `SNClassifySoundRequest` version 1), which rates each
+   3-second window. Speech = max(`speech`, `whispering`, `shout`); music = max(`music`, `singing`,
+   `rapping`, `choir_singing` and common instruments).
+3. The speech share (speech ÷ (speech + music)) is smoothed over a few seconds. Silence and
+   windows that are neither are ignored, so the last setting stays.
+4. It sets music (0) … speech (1) → dialogue 0.2 … 7, leveler 0.2 … 5, Intelligent EQ 100 … 40%,
+   moving a small step every 0.25 s so changes fade in instead of jumping. The panel shows
+   *Dynamic hears: speech / music / mixed*.
+
+The Intelligent EQ stand-in is static: the shape of the `ieq_balanced` target (relative to its
+141 Hz–5.8 kHz average) at 30%, limited to ±3 dB (about −1 to −3 dB above 6 kHz, slight low-mid
+lift). The three IEQ target curves are now in `docs/data/dolby-tuning-17AA38AB.json`.
+Surround compressor and virtualizer steering are not reproduced.
+
+Measured on the i9-13900H: the app uses about 2% of one core with tuning in a fixed mode and about
+5.5% in Dynamic, so the listening costs roughly 3–4% of one core.
+
 ## Full CLI
 
 ```text

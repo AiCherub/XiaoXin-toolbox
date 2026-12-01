@@ -205,3 +205,7 @@
 "You have %@. The update is downloaded from GitHub and installed in place; the app restarts." = "当前版本为 %@。更新会从 GitHub 下载并直接安装，然后应用会重新启动。";
 "OK" = "好";
 "Update available" = "有可用更新";
+"Dynamic hears: %@ — adjusting dialogue, leveler and EQ" = "动态模式识别到：%@，正在调整人声增强、音量均衡和均衡器";
+"speech" = "人声";
+"music" = "音乐";
+"mixed" = "混合内容";

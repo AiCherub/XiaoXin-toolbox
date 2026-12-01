@@ -37,6 +37,13 @@ void    tb_dsp_set_params(tb_dsp *d, const tb_dsp_params *p);
 void tb_dsp_process(tb_dsp *d, const float *inL, const float *inR, int in_stride,
                     float *outL, float *outR, int out_stride, int frames);
 
+// Content analysis tap (for the adaptive Dynamic mode). While on, tb_dsp_process() also copies
+// a mono mix of its INPUT into a lock-free ring buffer (about 4 s). One other thread may read
+// it with tb_dsp_read_analysis(), which returns the samples written since its last call (if it
+// fell behind, only the newest are returned). Realtime-safe on the audio side.
+void tb_dsp_set_analysis(tb_dsp *d, int on);
+int  tb_dsp_read_analysis(tb_dsp *d, float *out, int max_frames);
+
 // Magnitude response of the current EQ cascade in dB at `hz` (channel 0/1), for the UI.
 double tb_dsp_eq_response_db(tb_dsp *d, int channel, double hz);
 
