@@ -205,3 +205,6 @@
 "You have %@. The update is downloaded from GitHub and installed in place; the app restarts." = "当前版本为 %@。更新会从 GitHub 下载并直接安装，然后应用会重新启动。";
 "OK" = "好";
 "Update available" = "有可用更新";
+"Not available: the speaker setup is only for the ThinkBook 16p G4 IRH (codec 17AA:38AB). This laptop has a different codec, so installing it could leave the speakers silent." = "不可用：扬声器设置仅适用于 ThinkBook 16p G4 IRH（编解码器 17AA:38AB）。这台电脑的编解码器不同，安装后扬声器可能没有声音。";
+"Not available: this driver is only for the ThinkBook 16p G4 IRH (Intel audio 8086:51CA, subsystem 17AA:384D). This laptop has a different audio controller." = "不可用：此驱动仅适用于 ThinkBook 16p G4 IRH（Intel 音频 8086:51CA，子系统 17AA:384D）。这台电脑的音频控制器不同。";
+"Not available yet: the audio controller could not be identified." = "暂不可用：无法识别音频控制器。";
