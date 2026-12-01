@@ -64,6 +64,8 @@ public enum Updater {
         req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         req.setValue("ThinkBookToolbox/\(currentVersion)", forHTTPHeaderField: "User-Agent")
         req.timeoutInterval = 20
+        // GitHub marks this reply cacheable for 60 s; never answer "up to date" from a stale copy.
+        req.cachePolicy = .reloadIgnoringLocalCacheData
         let (data, resp) = try await URLSession.shared.data(for: req)
         guard let http = resp as? HTTPURLResponse else { throw UpdateError.badResponse("no response") }
         guard http.statusCode == 200 else { throw UpdateError.badResponse("HTTP \(http.statusCode)") }
