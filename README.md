@@ -5,6 +5,14 @@
 A Lenovo Vantage replacement for the **ThinkBook 16p G4 IRH (21J8)** running macOS Tahoe
 through OpenCore. It lives in the menu bar.
 
+> [!CAUTION]
+> **Using the NullMoth (1401) NVIDIA driver?** As of December 2026, users in Chinese Hackintosh
+> communities report that it may have damaged some RTX 30–50 series GPUs. The suspected cause is
+> the GPU firmware (GSP) taking over power management. This is **not confirmed**, but until it is
+> resolved, use that driver at your own risk, avoid heavy GPU loads in macOS, and keep an eye on
+> the GPU temperature in the toolbox's Power mode section. ThinkBook Toolbox itself does not
+> install or need that driver.
+
 ## Features
 
 - **Battery:** conservation mode (stops at about 80%), rapid charge, always-on USB, plus charge, health, cycles and temperature
