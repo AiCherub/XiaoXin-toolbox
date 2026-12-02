@@ -1,6 +1,6 @@
 # ThinkBook Toolbox for macOS
 
-[English](README.md) | **简体中文**
+[English](README.en.md) | **简体中文**
 
 适用于 **ThinkBook 16p G4 IRH (21J8)** 的 Lenovo Vantage 替代品，在通过 OpenCore 运行的
 macOS Tahoe 上使用。程序常驻菜单栏。
