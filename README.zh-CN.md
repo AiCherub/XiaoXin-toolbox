@@ -1,82 +1,85 @@
 # ThinkBook Toolbox for macOS
 
-[English](README.md) | **简体中文**
+**English** | [简体中文](README.md)
 
-适用于 **ThinkBook 16p G4 IRH (21J8)** 的 Lenovo Vantage 替代品，在通过 OpenCore 运行的
-macOS Tahoe 上使用。程序常驻菜单栏。
+A Lenovo Vantage replacement for the **ThinkBook 16p G4 IRH (21J8)** running macOS Tahoe
+through OpenCore. It lives in the menu bar.
 
 > [!CAUTION]
-> **正在使用 NullMoth（1401）NVIDIA 驱动？** 截至 2026 年 12 月，国内黑苹果社区有用户反馈该驱动
-> 可能导致部分 RTX 30–50 系列显卡损坏，初步怀疑与 GPU 固件（GSP）接管电源管理有关。此问题
-> **尚未证实**，但在解决之前，请自行承担使用风险，避免在 macOS 中进行高负载的显卡任务，并留意
-> 本工具「性能模式」中显示的 GPU 温度。ThinkBook Toolbox 本身不会安装、也不需要该驱动。
+> **Using the NullMoth (1401) NVIDIA driver?** As of December 2026, users in Chinese Hackintosh
+> communities report that it may have damaged some RTX 30–50 series GPUs. The suspected cause is
+> the GPU firmware (GSP) taking over power management. This is **not confirmed**, but until it is
+> resolved, use that driver at your own risk, avoid heavy GPU loads in macOS, and keep an eye on
+> the GPU temperature in the toolbox's Power mode section. ThinkBook Toolbox itself does not
+> install or need that driver.
 
-## 功能
+## Features
 
-- **电池：** 养护模式（充到约 80% 停止）、快速充电、USB 常供电，以及电量、健康度、循环次数和温度
-- **性能模式：** 电池节能 / 智能散热 / 极致性能，并显示 CPU 和 GPU 温度及两个风扇的转速
-- **声音：** 扬声器调校，还原联想为本机做的杜比扬声器设置，有电影、音乐、游戏、人声模式，能识别人声或音乐并自动调整的动态模式，以及动态和电影模式下更宽的声场
-- **键盘：** Fn 锁定、键盘背光、F1/F4 静音键及指示灯、F10 / PrtSc 截屏键
-- **桌面小组件：** 显示性能模式、温度、风扇和扬声器调校
-- **驱动窗口：** 检查并安装[扬声器](https://github.com/pandariayu/ThinkBook16p-Gen4-macOS-Speakers)和[麦克风](https://github.com/pandariayu/ThinkBook16p-Gen4-macOS-Microphone)驱动
+- **Battery:** conservation mode (stops at about 80%), rapid charge, always-on USB, plus charge, health, cycles and temperature
+- **Power mode:** Battery Saving / Intelligent Cooling / Extreme Performance, with CPU and GPU temperature and both fan speeds
+- **Sound:** speaker tuning that rebuilds Lenovo's Dolby speaker settings, with Movie, Music, Game and Voice modes an adaptive Dynamic mode that hears whether you're playing speech or music, and a wider soundstage in Dynamic and Movie
+- **Keyboard:** Fn lock, backlight, working F1/F4 mute keys and lights, F10 / PrtSc screenshot keys
+- **Desktop widget** showing power mode, temperatures, fans and speaker tuning
+- **Drivers window** that checks and installs the [speaker](https://github.com/pandariayu/ThinkBook16p-Gen4-macOS-Speakers) and [microphone](https://github.com/pandariayu/ThinkBook16p-Gen4-macOS-Microphone) drivers
 
-## 安装
+## Install
 
-1. 从 [Releases](https://github.com/pandariayu/thinkbook-toolbox/releases) 下载最新的
-   `ThinkBookToolbox-<版本>.dmg`。
-2. **kext：**
-   - 把 `OpenCore kext/ThinkBookVPC.kext` 复制到 `EFI/OC/Kexts/`。
-   - 在 `config.plist → Kernel → Add` 中添加它（可以用 ProperTree 的 *OC Snapshot* 自动添加）。
-   - 如果装了 YogaSMC，请停用它：两个驱动使用同一个联想 ACPI 设备。
-   - 重启。
-3. **应用：** 把 **ThinkBook Toolbox** 拖到“应用程序”文件夹并打开。应用未经公证，如果被 macOS
-   拦截，请右键点按 → 打开。
-4. **可选，让 F4 麦克风静音键可用：** 把 `SSDT-PS2K-MicMute.aml` 复制到 `EFI/OC/ACPI/`，并在
-   `ACPI → Add` 中添加。
+1. Download the latest `ThinkBookToolbox-<version>.dmg` from
+   [Releases](https://github.com/pandariayu/thinkbook-toolbox/releases).
+2. **Kext:**
+   - Copy `OpenCore kext/ThinkBookVPC.kext` to `EFI/OC/Kexts/`.
+   - Add it under `config.plist → Kernel → Add` (ProperTree's *OC Snapshot* does this).
+   - Disable YogaSMC if you have it: both drivers use the same Lenovo ACPI device.
+   - Reboot.
+3. **App:** drag **ThinkBook Toolbox** to Applications and open it. It isn't notarised: if macOS
+   blocks it, right-click → Open.
+4. **Optional, for the F4 mic-mute key:** copy `SSDT-PS2K-MicMute.aml` to `EFI/OC/ACPI/` and add
+   it under `ACPI → Add`.
 
-你的 macOS 账户必须是管理员。DMG 里的 *READ ME FIRST.txt* 也有同样的步骤。
+Your macOS account must be an administrator. The DMG's *READ ME FIRST.txt* has the same steps.
 
-## 说明
+## Notes
 
-- **扬声器调校** 需要 macOS 14.2 或更高版本，首次使用会请求一次“系统音频录制”权限。
-  音频只做实时处理，不会被录制。仅在内建扬声器上可用。**动态**模式会用 Apple 内置的本地声音分类器
-  判断正在播放的是人声还是音乐，并相应调整人声增强、音量均衡和均衡器，效果类似 Windows 上杜比的动态模式。
-- **小组件：** 在桌面上右键点按 → *编辑小组件…* → 搜索 *ThinkBook*。需要保持应用运行。
-- 开启 *截屏键* 后，**F10** 会占用 ⌘⇧S（“存储为”）。
+- **Speaker tuning** needs macOS 14.2+ and asks once for *System Audio Recording*; audio is
+  processed live, never recorded. It only works on the built-in speakers. **Dynamic** listens with
+  Apple's on-device sound classifier and adjusts dialogue boost, volume leveler and EQ to speech or
+  music, like Dolby's Dynamic mode on Windows.
+- **Widget:** right-click the desktop → *Edit Widgets…* → search *ThinkBook*. Keep the app running.
+- **F10** takes over ⌘⇧S (Save As) while *Screenshot keys* is on.
 
-## 命令行
+## Command line
 
-`tbctl`（在 DMG 的 *Command line* 文件夹里）可以在终端里做同样的操作：
+`tbctl` (in the DMG's *Command line* folder) does the same from Terminal:
 
 ```text
 tbctl status
 tbctl conservation|rapid|usb|fnlock on|off
 tbctl kbd off|low|high|auto
 tbctl perf saving|cooling|extreme
-tbctl ec [watch]          # 温度和风扇
-tbctl drivers             # 扬声器 / 麦克风驱动状态
+tbctl ec [watch]          # temperatures and fans
+tbctl drivers             # speaker / microphone driver status
 ```
 
-## 常见问题
+## Troubleshooting
 
-- **“驱动未加载”：** 检查 `config.plist` 里的 kext 条目，并确认 YogaSMC 已停用。
-- **没有温度或风扇读数：** 需要 EFI 中的 ThinkBookVPC 为 1.2.0 或更高版本。
-- **电池信息为空：** 添加 `SMCBatteryManager.kext`（VirtualSMC）和 ECEnabler。
-- **出现异常：** 从 `config.plist` 中删除 kext 条目并重启。
+- **"Driver not loaded":** check the kext entry in `config.plist`, and that YogaSMC is disabled.
+- **No temperatures or fans:** these need ThinkBookVPC 1.2.0 or newer in your EFI.
+- **Battery stats empty:** add `SMCBatteryManager.kext` (VirtualSMC) and ECEnabler.
+- **Something misbehaves:** remove the kext entry from `config.plist` and reboot.
 
-## 编译
+## Build
 
-需要 Xcode 16 或更高版本。
+Needs Xcode 16 or newer.
 
 ```bash
-bash build.sh       # dist/ThinkBookVPC.kext、ThinkBookToolbox.app、tbctl
-bash make-dmg.sh    # dist/ThinkBookToolbox-<版本>.dmg
+bash build.sh       # dist/ThinkBookVPC.kext, ThinkBookToolbox.app, tbctl
+bash make-dmg.sh    # dist/ThinkBookToolbox-<version>.dmg
 ```
 
-工作原理和逆向分析过程见 [docs/details.md](docs/details.md) 和
-[docs/vantage-reverse-engineering.md](docs/vantage-reverse-engineering.md)（英文）。
+How it works, and how it was worked out: [docs/details.md](docs/details.md) and
+[docs/vantage-reverse-engineering.md](docs/vantage-reverse-engineering.md).
 
-kext 只允许一组固定的固件调用，参数与 Vantage 一致；另外只读地读取 EC 中的温度和风扇数据，
-从不直接写入 EC。
+The kext only allows a fixed list of firmware calls with the values Vantage uses, plus a
+read-only view of the EC for temperatures and fans. It never writes to the EC directly.
 
-与联想无关。使用风险自负。
+Not affiliated with Lenovo. Use at your own risk.
