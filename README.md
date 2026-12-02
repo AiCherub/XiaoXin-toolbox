@@ -76,11 +76,5 @@ bash build.sh       # dist/ThinkBookVPC.kext、ThinkBookToolbox.app、tbctl
 bash make-dmg.sh    # dist/ThinkBookToolbox-<版本>.dmg
 ```
 
-工作原理和逆向分析过程见 [docs/details.md](docs/details.md) 和
-[docs/vantage-reverse-engineering.md](docs/vantage-reverse-engineering.md)（英文）。
-
-kext 只允许一组固定的固件调用，参数与 Vantage 一致；另外只读地读取 EC 中的温度和风扇数据，
-从不直接写入 EC。
-
 与联想无关。使用风险自负。
 
