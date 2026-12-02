@@ -5,6 +5,9 @@
 适用于 **ThinkBook 16p G4 IRH (21J8)** 的 Lenovo Vantage 替代品，在通过 OpenCore 运行的
 macOS Tahoe 上使用。程序常驻菜单栏。
 
+> [!important]
+> 如果你也有ThinkBook 16p的其它版本（如G5 2025款），欢迎随时在此贡献您的扬声器和麦克风驱动适配，为广大thinkbook用户出一份力
+
 > [!CAUTION]
 > **正在使用 NullMoth（1401）NVIDIA 驱动？** 截至 2026 年 12 月，国内黑苹果社区有用户反馈该驱动
 > 可能导致部分 RTX 30–50 系列显卡损坏，初步怀疑与 GPU 固件（GSP）接管电源管理有关。此问题
