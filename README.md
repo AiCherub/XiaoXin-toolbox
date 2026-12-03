@@ -78,3 +78,5 @@ bash make-dmg.sh    # dist/ThinkBookToolbox-<版本>.dmg
 
 与联想无关。使用风险自负。
 
+## Star 历史
+
