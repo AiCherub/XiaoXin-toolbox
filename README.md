@@ -2,8 +2,7 @@
 
 [English](README.en.md) | **简体中文**
 
-适用于 **ThinkBook 16p G4 IRH (21J8)** 的 Lenovo Vantage 替代品，在通过 OpenCore 运行的
-macOS Tahoe 上使用。程序常驻菜单栏。
+适用于 **ThinkBook 16p G4 IRH (21J8)** 的 MacOS版 Lenovo Vantage 替代品
 
 > [!important]
 > 如果你也有ThinkBook 16p的其它版本（如G5 2025款），欢迎随时在此贡献您的扬声器和麦克风驱动适配，为广大thinkbook用户出一份力
@@ -37,7 +36,7 @@ macOS Tahoe 上使用。程序常驻菜单栏。
 4. **可选，让 F4 麦克风静音键可用：** 把 `SSDT-PS2K-MicMute.aml` 复制到 `EFI/OC/ACPI/`，并在
    `ACPI → Add` 中添加。
 
-你的 macOS 账户必须是管理员。DMG 里的 *READ ME FIRST.txt* 也有同样的步骤。
+macOS 账户必须是管理员。DMG 里的 *READ ME FIRST.txt* 也有同样的步骤。
 
 ## 说明
 
