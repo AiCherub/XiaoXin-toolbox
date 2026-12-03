@@ -80,3 +80,10 @@ bash make-dmg.sh    # dist/ThinkBookToolbox-<版本>.dmg
 
 ## Star 历史
 
+<a href="https://www.star-history.com/#pandariayu/thinkbook-toolbox&Date">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=pandariayu/thinkbook-toolbox&type=Date&theme=dark" />
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=pandariayu/thinkbook-toolbox&type=Date" />
+    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=pandariayu/thinkbook-toolbox&type=Date" />
+  </picture>
+</a>
