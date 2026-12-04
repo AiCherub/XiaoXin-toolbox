@@ -45,17 +45,29 @@ public enum Updater {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
     }
 
-    /// "1.10.0" > "1.9.2"; a leading "v" is ignored.
+    /// "1.10.0" > "1.9.2"; a leading "v" is ignored. Pre-releases ("1.10.0-beta.2") sort before
+    /// the release they lead to ("1.10.0"), so a beta build still updates to the official version.
+    /// (Betas are published as GitHub pre-releases, which /releases/latest never returns, so the
+    /// updater itself only ever offers official versions.)
     public static func isNewer(_ a: String, than b: String) -> Bool {
-        func parts(_ s: String) -> [Int] {
-            s.trimmingCharacters(in: CharacterSet(charactersIn: "vV")).split(separator: ".").map { Int($0) ?? 0 }
+        func split(_ s: String) -> (core: [Int], pre: String?) {
+            let t = s.trimmingCharacters(in: CharacterSet(charactersIn: "vV"))
+            let halves = t.split(separator: "-", maxSplits: 1).map(String.init)
+            let core = (halves.first ?? "").split(separator: ".").map { Int($0) ?? 0 }
+            return (core, halves.count > 1 ? halves[1] : nil)
         }
-        let x = parts(a), y = parts(b)
+        let (x, xp) = split(a), (y, yp) = split(b)
         for i in 0..<max(x.count, y.count) {
             let p = i < x.count ? x[i] : 0, q = i < y.count ? y[i] : 0
             if p != q { return p > q }
         }
-        return false
+        switch (xp, yp) {
+        case (nil, nil): return false
+        case (nil, _?): return true            // 1.10.0 > 1.10.0-beta.1
+        case (_?, nil): return false           // 1.10.0-beta.1 < 1.10.0
+        case let (p?, q?):                     // beta.2 > beta.1, beta.10 > beta.9
+            return p.compare(q, options: .numeric) == .orderedDescending
+        }
     }
 
     /// The latest release if it is newer than this app, else nil.

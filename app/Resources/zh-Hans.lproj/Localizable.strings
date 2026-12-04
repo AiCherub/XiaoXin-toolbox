@@ -13,7 +13,7 @@
 "Always-on USB" = "USB 常供电";
 "Amplifiers" = "功放";
 "AppleALC is using layout %ld" = "AppleALC 正在使用 layout %ld";
-"Ask again" = "重新请求";
+"Ask Again" = "重新请求";
 "Audio codec %@" = "音频编解码器 %@";
 "Audio codec ID unknown" = "音频编解码器 ID 未知";
 "Auto" = "自动";
@@ -26,7 +26,7 @@
 "Battery" = "电池";
 "Battery Saving" = "电池节能";
 "Block VoodooHDA" = "屏蔽 VoodooHDA";
-"Build & install…" = "编译并安装…";
+"Build & Install…" = "编译并安装…";
 "Building the driver (nothing is installed by this step)…" = "正在编译驱动（此步骤不会安装任何内容）…";
 "Builds the driver from source on this Mac (needs Xcode Command Line Tools), installs it to /Library/Extensions and sets up the login service that switches the mic on. macOS will ask you to allow it and restart." = "在这台 Mac 上从源码编译驱动（需要 Xcode 命令行工具），安装到 /Library/Extensions，并设置登录后自动开启麦克风的服务。macOS 会要求你允许该驱动并重新启动。";
 "Calibration" = "校准";
@@ -34,7 +34,7 @@
 "Charge" = "电量";
 "Charge devices from USB while the laptop sleeps" = "电脑睡眠时仍通过 USB 为设备充电";
 "Charging %.1f W" = "正在充电 %.1f W";
-"Check & prepare" = "检查并准备";
+"Check & Prepare" = "检查并准备";
 "Choose SimpleHDA.kext" = "选择 SimpleHDA.kext";
 "Choose…" = "选择…";
 "Cirrus amplifier driver" = "Cirrus 功放驱动";
@@ -127,11 +127,11 @@
 "Refresh" = "刷新";
 "Remove alcid= from boot-args" = "从 boot-args 中移除 alcid=";
 "Remove auto switch-on" = "移除自动开启";
-"Remove auto switch-on…" = "移除自动开启…";
+"Remove Auto Switch-On…" = "移除自动开启…";
 "Screenshot keys" = "截屏键";
 "Set HDEF layout-id to 66" = "将 HDEF layout-id 设为 66";
 "Set up auto switch-on" = "设置自动开启";
-"Set up auto switch-on…" = "设置自动开启…";
+"Set Up Auto Switch-On…" = "设置自动开启…";
 "SimpleHDA.kext is needed. Download SimpleHDA for Tahoe 1.0.2, unzip it, then choose SimpleHDA.kext." = "需要 SimpleHDA.kext。请下载适用于 Tahoe 的 SimpleHDA 1.0.2，解压后选择 SimpleHDA.kext。";
 "SimpleHDA.kext is on this EFI" = "此 EFI 上已有 SimpleHDA.kext";
 "SimpleHDA.kext needed (not redistributable)" = "需要 SimpleHDA.kext（不可再分发）";
@@ -140,8 +140,8 @@
 "Speakers" = "扬声器";
 "Stops charging at about 80% to extend battery life" = "电量约 80% 时停止充电，延长电池寿命";
 "Switch microphone on" = "开启麦克风";
-"Switch on now…" = "立即开启…";
-"System Audio Recording is not allowed for this version of the app. Click Ask again, then Allow. (If the switch in System Settings already looks on, it belongs to an older version.)" = "此版本的应用未获准“系统音频录制”。请点击“重新请求”，然后点击“允许”。（如果“系统设置”中的开关看起来已打开，那是属于旧版本的。）";
+"Switch On Now…" = "立即开启…";
+"System Audio Recording is not allowed for this version of the app. Click Ask Again, then Allow. (If the switch in System Settings already looks on, it belongs to an older version.)" = "此版本的应用未获准“系统音频录制”。请点击“重新请求”，然后点击“允许”。（如果“系统设置”中的开关看起来已打开，那是属于旧版本的。）";
 "Temp" = "温度";
 "That is not SimpleHDA.kext (bundle id %@)." = "这不是 SimpleHDA.kext（bundle id 为 %@）。";
 "The administrator step failed. See the log." = "管理员步骤失败。请查看日志。";
@@ -225,7 +225,7 @@
 "Muted" = "已静音";
 "Built-in speakers only" = "仅限内置扬声器";
 "Detected: %@" = "识别为：%@";
-"Needs System Audio Recording. Click Ask again, then Allow." = "需要“系统录音”权限。点击“重新请求”，然后允许。";
+"Needs System Audio Recording. Click Ask Again, then Allow." = "需要“系统录音”权限。点击“重新请求”，然后允许。";
 "Stops charging at about 80%" = "充到约 80% 停止充电";
 "Turns conservation mode off" = "会关闭养护模式";
 "Key lights follow macOS mute" = "按键指示灯跟随 macOS 静音状态";

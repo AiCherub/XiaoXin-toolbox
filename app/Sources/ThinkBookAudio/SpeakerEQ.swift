@@ -49,7 +49,7 @@ public enum SpeakerEQStatus: Equatable, Sendable {
         case .waiting(let why): return L("Paused: %@", L(why))
         case .failed(let why): return why
         case .unsupported: return L("Needs macOS 14.2 or newer")
-        case .needsPermission: return L("Needs System Audio Recording. Click Ask again, then Allow.")
+        case .needsPermission: return L("Needs System Audio Recording. Click Ask Again, then Allow.")
         }
     }
 }

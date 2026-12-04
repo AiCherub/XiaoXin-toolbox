@@ -83,7 +83,10 @@ struct ThinkBookToolboxApp: App {
             ToolboxView()
                 .environmentObject(model)
         } label: {
+            // Spoken label: the app's name plus the current power mode, not the symbol's name.
             Image(systemName: model.state.performanceMode?.symbol ?? "laptopcomputer")
+                .accessibilityLabel(model.state.performanceMode.map { "ThinkBook Toolbox, " + $0.title }
+                                    ?? "ThinkBook Toolbox")
         }
         .menuBarExtraStyle(.window)
 
@@ -229,7 +232,7 @@ struct ToolboxView: View {
                 }
                 if model.speakerStatus == .needsPermission {
                     HStack {
-                        Button("Ask again", action: model.askSpeakerPermissionAgain)
+                        Button("Ask Again", action: model.askSpeakerPermissionAgain)
                         Button("Open Settings") {
                             NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AudioCapture")!)
                         }

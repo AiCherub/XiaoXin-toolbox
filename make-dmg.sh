@@ -9,6 +9,12 @@ APP=dist/ThinkBookToolbox.app
 [ -d "$APP" ] && [ -d dist/ThinkBookVPC.kext ] && [ -f dist/tbctl ] || { echo "Run build.sh first" >&2; exit 1; }
 VERSION=${1:-$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Contents/Info.plist")}
 DMG=dist/ThinkBookToolbox-$VERSION.dmg
+# A version with a suffix (1.10.0-beta.1) is a beta: say so in the read-me.
+BETA_NOTE=""
+case "$VERSION" in *-*) BETA_NOTE="
+THIS IS A BETA. It is not offered through the app's updater. It updates itself to the
+next official version when that is released.
+";; esac
 
 STAGE=$(mktemp -d)
 trap 'rm -rf "$STAGE"' EXIT
@@ -33,6 +39,7 @@ chmod +x "$ROOT/Command line/Install tbctl.command"
 cat > "$ROOT/READ ME FIRST.txt" <<TXT
 ThinkBook Toolbox $VERSION — a Lenovo Vantage replacement for macOS
 For the ThinkBook 16p G4 IRH (21J8) running macOS through OpenCore.
+$BETA_NOTE
 
 1. KEXT (once, in your EFI)
    - Disable or remove YogaSMC.kext in config.plist (both drivers claim VPC2004).
@@ -57,16 +64,16 @@ For the ThinkBook 16p G4 IRH (21J8) running macOS through OpenCore.
 
 3. AUDIO DRIVERS (optional)
    - Mute keys: F1 mutes the speakers, F4 the mic (with the SSDT above), and both
-     key lights follow macOS. Turn it off under Keyboard > Mute keys & lights.
+     key lights follow macOS. Turn it off in Settings (Cmd+,) > Keyboard > Mute keys & lights.
    - Temperatures and fans (Power mode section): CPU/GPU temperature and both fan speeds.
      They need ThinkBookVPC 1.2.0 or newer in your EFI (step 1).
    - Desktop widget (macOS 14+): right-click the desktop > Edit Widgets... > search
      "ThinkBook" > add ThinkBook Status. Keep the menu bar app running.
-   - Screenshot keys (Keyboard section): F10 copies a selected area to the clipboard,
+   - Screenshot keys (Settings > Keyboard): F10 copies a selected area to the clipboard,
      PrtSc opens the screenshot toolbar. F10 takes over the Cmd+Shift+S shortcut.
    - Speaker tuning (Sound section): Lenovo's Dolby speaker EQ with Dynamic / Movie /
      Music / Game / Voice modes. Needs macOS 14.2+ and asks once for System Audio
-     Recording; if it says it isn't allowed, click Ask again. Audio is processed live, never recorded.
+     Recording; if it says it isn't allowed, click Ask Again. Audio is processed live, never recorded.
    - Open the menu bar icon > Drivers... to check and install the companion
      speaker and internal-microphone drivers for this laptop.
 
