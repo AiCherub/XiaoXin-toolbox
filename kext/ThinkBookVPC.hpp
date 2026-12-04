@@ -49,6 +49,9 @@ public:
 
     IOReturn evaluate(uint32_t method, uint32_t arg, uint32_t *result);
     bool hasMethod(uint32_t method);
+    // Firmware notifications on VPC0 (hotkeys such as Fn+Q). Records EC0.WEID, the event id the
+    // firmware stored, and forwards it to user-space clients as kTBMessageVPCEvent.
+    IOReturn message(UInt32 type, IOService *provider, void *argument) override;
     IOReturn readEC(uint8_t *out, uint32_t size);
 
 private:
@@ -56,6 +59,9 @@ private:
     IOACPIPlatformDevice *wmiu = nullptr;   // \_SB.WMIU, for WMSK (found lazily)
     IOLock *lock = nullptr;
     IOACPIPlatformDevice *findWMIU();
+    IOACPIPlatformDevice *findEC();
+    IOACPIPlatformDevice *ec = nullptr;      // \_SB.PC00.LPCB.EC0, for WEID (found lazily)
+    uint32_t vpcEventCount = 0;
     void publishState();
 
     // EC RAM (mapped lazily, read-only, uncached)
@@ -69,6 +75,11 @@ private:
 // Message sent to user-space interest clients of local_thinkbook_WMIU on each Lenovo
 // special-key event (WMIU Notify 0xD0). The argument is the key code from _WED(0xD0).
 #define kTBMessageSpecialKey iokit_vendor_specific_msg(0x54)
+// VPC0 notification; argument = EC0.WEID (e.g. 0xF4 from EC query _Q44, 0xF5/0xF6 brightness).
+#define kTBMessageVPCEvent iokit_vendor_specific_msg(0x55)
+// GameZone WMI (\_SB.GZFD, _UID "GMZN") notification; argument = the notify code. Recorded only:
+// the driver never calls GZFD._WED, which can change power settings by itself.
+#define kTBMessageGameZoneEvent iokit_vendor_specific_msg(0x56)
 
 // Attaches to the Lenovo "Super Hotkey" WMI device (\_SB.WMIU, PNP0C14, _UID "LSK20").
 class local_thinkbook_WMIU : public IOService {
@@ -83,6 +94,7 @@ public:
 private:
     IOACPIPlatformDevice *wmi = nullptr;
     uint32_t eventCount = 0;
+    bool gameZone = false;          // attached to GZFD (record only) instead of WMIU
 };
 
 class local_thinkbook_VPCUserClient : public IOUserClient {

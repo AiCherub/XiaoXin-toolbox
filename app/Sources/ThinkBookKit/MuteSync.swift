@@ -122,36 +122,76 @@ public final class MicMuteHotKey {
     }
 }
 
-// MARK: - Special keys from the kext (WMIU events; not used by F1/F4 on the 16p Gen 4)
+// MARK: - Events from the kext
 
-/// Lenovo special-key codes from _WED(0xD0). Confirmed on the ThinkBook 16p Gen 4 by pressing the keys.
-public enum SpecialKey {
-    public static var speakerMute: Set<UInt32> = [0x01]
-    public static var micMute: Set<UInt32> = [0x02, 0x03]
-}
+/// Listens for one kind of event the ThinkBookVPC kext forwards to user space.
+public final class KextEventListener {
+    public enum Kind {
+        /// WMIU special keys, _WED(0xD0) codes. Not used by F1/F4 on the 16p Gen 4.
+        case specialKey
+        /// VPC0 notifications (kext 1.3.0+); the code is EC0.WEID (e.g. 0xF4 for Fn+Q).
+        case vpc
+        /// GameZone WMI notifications (kext 1.3.0+), recorded only.
+        case gameZone
 
-public final class SpecialKeyListener {
-    public static let message: UInt32 = 0xE3FF_8054   // iokit_vendor_specific_msg(0x54), see ThinkBookVPC.hpp
+        var serviceClass: String { self == .vpc ? "local_thinkbook_VPC" : "local_thinkbook_WMIU" }
+        /// The property that tells the two WMIU instances (special keys / GameZone) apart.
+        var counterProperty: String {
+            switch self {
+            case .specialKey: return "SpecialKeyEvents"
+            case .vpc: return "VPCEvents"
+            case .gameZone: return "GameZoneEvents"
+            }
+        }
+        /// iokit_vendor_specific_msg(0x54/0x55/0x56), see ThinkBookVPC.hpp.
+        var message: UInt32 {
+            switch self {
+            case .specialKey: return 0xE3FF_8054
+            case .vpc: return 0xE3FF_8055
+            case .gameZone: return 0xE3FF_8056
+            }
+        }
+    }
+
+    private let kind: Kind
     private var port: IONotificationPortRef?
     private var notification: io_object_t = 0
     private let handler: (UInt32) -> Void
 
-    /// Calls `handler` on the main queue with each key code. Returns nil if the WMIU driver isn't loaded.
-    public init?(handler: @escaping (UInt32) -> Void) {
+    /// Calls `handler` on the main queue with each event code. Returns nil if the driver (or the
+    /// kext version that sends this kind of event) isn't loaded.
+    public init?(_ kind: Kind, handler: @escaping (UInt32) -> Void) {
+        self.kind = kind
         self.handler = handler
-        let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("local_thinkbook_WMIU"))
-        guard service != 0 else { return nil }
+        guard let service = Self.findService(kind) else { return nil }
         defer { IOObjectRelease(service) }
         guard let port = IONotificationPortCreate(kIOMainPortDefault) else { return nil }
         self.port = port
         IONotificationPortSetDispatchQueue(port, .main)
         let refcon = Unmanaged.passUnretained(self).toOpaque()
         let kr = IOServiceAddInterestNotification(port, service, kIOGeneralInterest, { refcon, _, type, arg in
-            guard let refcon, type == SpecialKeyListener.message else { return }
-            let me = Unmanaged<SpecialKeyListener>.fromOpaque(refcon).takeUnretainedValue()
+            guard let refcon else { return }
+            let me = Unmanaged<KextEventListener>.fromOpaque(refcon).takeUnretainedValue()
+            guard type == me.kind.message else { return }
             me.handler(UInt32(truncatingIfNeeded: Int(bitPattern: arg)))
         }, refcon, &notification)
         guard kr == KERN_SUCCESS else { IONotificationPortDestroy(port); self.port = nil; return nil }
+    }
+
+    private static func findService(_ kind: Kind) -> io_service_t? {
+        var it: io_iterator_t = 0
+        guard IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching(kind.serviceClass), &it) == KERN_SUCCESS
+        else { return nil }
+        defer { IOObjectRelease(it) }
+        while true {
+            let s = IOIteratorNext(it)
+            if s == 0 { return nil }
+            if let v = IORegistryEntryCreateCFProperty(s, kind.counterProperty as CFString, kCFAllocatorDefault, 0) {
+                _ = v.takeRetainedValue()
+                return s
+            }
+            IOObjectRelease(s)
+        }
     }
 
     deinit {
@@ -164,7 +204,7 @@ public final class SpecialKeyListener {
 
 public final class MuteSync {
     private let vpc: VPCConnection
-    private var keys: SpecialKeyListener?
+    private var keys: KextEventListener?
     private var micKey: MicMuteHotKey?
     private var timer: Timer?
     private var ticks = 0
@@ -172,6 +212,8 @@ public final class MuteSync {
     private var lastMic: Bool?
     public private(set) var lastKey: UInt32?
     public var onKey: ((UInt32) -> Void)?
+    /// Called after the F4 key toggles the microphone, with the new mute state.
+    public var onMicToggle: ((Bool) -> Void)?
 
     public var available: Bool { vpc.has(.WMSK) }
     public var keysAvailable: Bool { keys != nil }
@@ -182,10 +224,11 @@ public final class MuteSync {
 
     public func start() {
         guard available else { return }
-        keys = SpecialKeyListener { [weak self] code in self?.handleKey(code) }
+        keys = KextEventListener(.specialKey) { [weak self] code in self?.handleKey(code) }
         micKey = MicMuteHotKey { [weak self] in
             AudioMute.toggle(input: true)
             self?.reassert()
+            if let m = AudioMute.isMuted(input: true) { self?.onMicToggle?(m) }
         }
         reassert()
         // Polling is cheap and also catches the F1 key, default-device switches, volume-to-zero,
@@ -216,11 +259,12 @@ public final class MuteSync {
         }
     }
 
+    /// A WMIU special key. F1/F4 don't send these on the 16p Gen 4 (they are PS/2 keys, see
+    /// above), and no code has been confirmed for any key, so nothing is toggled here; the
+    /// lights are only re-sent in case the controller flipped one.
     func handleKey(_ code: UInt32) {
         lastKey = code
         onKey?(code)
-        if SpecialKey.speakerMute.contains(code) { AudioMute.toggle(input: false) }
-        else if SpecialKey.micMute.contains(code) { AudioMute.toggle(input: true) }
         reassert()
     }
 

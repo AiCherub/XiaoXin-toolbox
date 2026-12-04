@@ -68,12 +68,15 @@ struct UpdateView: View {
                 Spacer()
                 if model.update != nil {
                     Button("Later") { model.dismissUpdate(); UpdateWindow.shared.close() }
+                        .glassButtonStyle()
                         .disabled(model.updating)
                     Button("Update", action: model.installUpdate)
+                        .glassButtonStyle(prominent: true)
                         .keyboardShortcut(.defaultAction)
                         .disabled(model.updating)
                 } else {
                     Button("OK") { UpdateWindow.shared.close() }.keyboardShortcut(.defaultAction)
+                        .glassButtonStyle(prominent: true)
                 }
             }
         }

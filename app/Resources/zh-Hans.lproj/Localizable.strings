@@ -212,3 +212,24 @@
 "Not available: the speaker setup is only for the ThinkBook 16p G4 IRH (codec 17AA:38AB). This laptop has a different codec, so installing it could leave the speakers silent." = "不可用：扬声器设置仅适用于 ThinkBook 16p G4 IRH（编解码器 17AA:38AB）。这台电脑的编解码器不同，安装后扬声器可能没有声音。";
 "Not available: this driver is only for the ThinkBook 16p G4 IRH (Intel audio 8086:51CA, subsystem 17AA:384D). This laptop has a different audio controller." = "不可用：此驱动仅适用于 ThinkBook 16p G4 IRH（Intel 音频 8086:51CA，子系统 17AA:384D）。这台电脑的音频控制器不同。";
 "Not available yet: the audio controller could not be identified." = "暂不可用：无法识别音频控制器。";
+"Settings…" = "设置…";
+"General" = "通用";
+"Version" = "版本";
+"Updates" = "更新";
+"Check for Updates…" = "检查更新…";
+"Drivers" = "驱动";
+"Settings" = "设置";
+
+/* Hotkey popups */
+"Keyboard backlight" = "键盘背光";
+"Muted" = "已静音";
+"Built-in speakers only" = "仅限内置扬声器";
+"Detected: %@" = "识别为：%@";
+"Needs System Audio Recording. Click Ask again, then Allow." = "需要“系统录音”权限。点击“重新请求”，然后允许。";
+"Stops charging at about 80%" = "充到约 80% 停止充电";
+"Turns conservation mode off" = "会关闭养护模式";
+"Key lights follow macOS mute" = "按键指示灯跟随 macOS 静音状态";
+"F10 copies an area (uses ⌘⇧S); PrtSc opens the toolbar" = "F10 截取区域（占用 ⌘⇧S）；PrtSc 打开截图工具栏";
+"Charges USB devices during sleep" = "睡眠时继续为 USB 设备充电";
+"On · function keys" = "开 · 功能键";
+"Off · media keys" = "关 · 媒体键";

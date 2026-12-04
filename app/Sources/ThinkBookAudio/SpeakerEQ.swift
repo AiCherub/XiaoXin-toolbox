@@ -40,6 +40,8 @@ public enum SpeakerEQStatus: Equatable, Sendable {
     case unsupported               // macOS older than 14.2
     case needsPermission           // System Audio Recording is off (or was granted to an older build)
 
+    public var isRunning: Bool { if case .running = self { return true } else { return false } }
+
     public var text: String {
         switch self {
         case .off: return L("Off")
@@ -47,7 +49,7 @@ public enum SpeakerEQStatus: Equatable, Sendable {
         case .waiting(let why): return L("Paused: %@", L(why))
         case .failed(let why): return why
         case .unsupported: return L("Needs macOS 14.2 or newer")
-        case .needsPermission: return L("System Audio Recording is not allowed for this version of the app. Click Ask again, then Allow. (If the switch in System Settings already looks on, it belongs to an older version.)")
+        case .needsPermission: return L("Needs System Audio Recording. Click Ask again, then Allow.")
         }
     }
 }

@@ -129,11 +129,15 @@ do {
         guard let a = args.dropFirst().first, let mode = map[a] else { fail(usage) }
         try tb.setPerformanceMode(mode)
     case "keys":
-        guard let listener = SpecialKeyListener(handler: { code in
-            print(String(format: "special key 0x%02X", code)); fflush(stdout)
-        }) else { fail("local_thinkbook_WMIU is not loaded (ThinkBookVPC 1.1 or newer is needed).") }
-        print("Press the mute keys… (Ctrl-C to stop)"); fflush(stdout)
-        withExtendedLifetime(listener) { dispatchMain() }
+        func listen(_ kind: KextEventListener.Kind, _ label: String) -> KextEventListener? {
+            KextEventListener(kind) { code in print(label + String(format: " 0x%02X", code)); fflush(stdout) }
+        }
+        let listeners = [listen(.specialKey, "special key"), listen(.vpc, "VPC event (WEID)"),
+                         listen(.gameZone, "GameZone event")].compactMap { $0 }
+        guard !listeners.isEmpty else { fail("The ThinkBookVPC kext's event drivers are not loaded.") }
+        if listeners.count < 3 { print("(VPC/GameZone events need ThinkBookVPC 1.3.0 or newer)") }
+        print("Press keys… (Ctrl-C to stop)"); fflush(stdout)
+        withExtendedLifetime(listeners) { dispatchMain() }
     case "led":
         guard args.count == 3, ["speaker", "mic"].contains(args[1]) else { fail(usage) }
         let on = onOff(args[2])

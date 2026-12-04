@@ -11,6 +11,11 @@ static bool isLenovoUtilityWMI(IOService *dev) {
     return uid && uid->isEqualTo("LSK20");
 }
 
+static bool isGameZoneWMI(IOService *dev) {
+    OSString *uid = OSDynamicCast(OSString, dev->getProperty("_UID"));
+    return uid && uid->isEqualTo("GMZN");
+}
+
 // ---------------------------------------------------------------------------
 // Argument whitelist. Anything not listed here is refused with kIOReturnBadArgument.
 // ---------------------------------------------------------------------------
@@ -97,7 +102,38 @@ bool local_thinkbook_VPC::start(IOService *provider) {
     return true;
 }
 
+IOACPIPlatformDevice *local_thinkbook_VPC::findEC() {
+    if (ec) return ec;
+    if (OSDictionary *match = IOService::nameMatching("EC0")) {
+        if (OSIterator *it = IOService::getMatchingServices(match)) {
+            while (OSObject *o = it->getNextObject()) {
+                IOACPIPlatformDevice *d = OSDynamicCast(IOACPIPlatformDevice, o);
+                if (d && d->validateObject("WEID") == kIOReturnSuccess) { d->retain(); ec = d; break; }
+            }
+            it->release();
+        }
+        match->release();
+    }
+    return ec;
+}
+
+IOReturn local_thinkbook_VPC::message(UInt32 type, IOService *provider, void *argument) {
+    if (type != kIOACPIMessageDeviceNotification || provider != vpc)
+        return IOService::message(type, provider, argument);
+    UInt32 notify = argument ? *(UInt32 *)argument : 0;
+    UInt32 weid = 0;
+    if (IOACPIPlatformDevice *e = findEC()) e->evaluateInteger("WEID", &weid);
+    vpcEventCount++;
+    setProperty("VPCEvents", vpcEventCount, 32);
+    setProperty("LastVPCEvent", weid, 32);
+    setProperty("LastVPCNotify", notify, 32);
+    LOG("VPC notify 0x%x WEID 0x%x", notify, weid);
+    messageClients(kTBMessageVPCEvent, (void *)(uintptr_t)weid);
+    return kIOReturnSuccess;
+}
+
 void local_thinkbook_VPC::stop(IOService *provider) {
+    OSSafeReleaseNULL(ec);
     OSSafeReleaseNULL(ecMap);
     OSSafeReleaseNULL(ecDesc);
     OSSafeReleaseNULL(wmiu);
@@ -201,8 +237,8 @@ IOReturn local_thinkbook_VPC::mapEC() {
     if (OSDictionary *match = IOService::nameMatching("EC0")) {
         if (OSIterator *it = IOService::getMatchingServices(match)) {
             while (OSObject *o = it->getNextObject()) {
-                IOACPIPlatformDevice *ec = OSDynamicCast(IOACPIPlatformDevice, o);
-                if (ec && ec->evaluateInteger(kTBECCheckField, &expected) == kIOReturnSuccess) {
+                IOACPIPlatformDevice *dev = OSDynamicCast(IOACPIPlatformDevice, o);
+                if (dev && dev->evaluateInteger(kTBECCheckField, &expected) == kIOReturnSuccess) {
                     haveExpected = true;
                     break;
                 }
@@ -268,7 +304,9 @@ OSDefineMetaClassAndStructors(local_thinkbook_WMIU, IOService)
 
 IOService *local_thinkbook_WMIU::probe(IOService *provider, SInt32 *score) {
     IOACPIPlatformDevice *d = OSDynamicCast(IOACPIPlatformDevice, provider);
-    if (!d || !isLenovoUtilityWMI(d)) return nullptr;
+    if (!d) return nullptr;
+    if (isGameZoneWMI(d)) return IOService::probe(provider, score);   // record events only
+    if (!isLenovoUtilityWMI(d)) return nullptr;
     if (d->validateObject("_WED") != kIOReturnSuccess) return nullptr;
     return IOService::probe(provider, score);
 }
@@ -278,9 +316,10 @@ bool local_thinkbook_WMIU::start(IOService *provider) {
     wmi = OSDynamicCast(IOACPIPlatformDevice, provider);
     if (!wmi) return false;
     wmi->retain();
-    setProperty("SpecialKeyEvents", 0ULL, 32);
+    gameZone = isGameZoneWMI(wmi);
+    setProperty(gameZone ? "GameZoneEvents" : "SpecialKeyEvents", 0ULL, 32);
     registerService();
-    LOG("special keys: attached to %s", provider->getName());
+    LOG("%s: attached to %s", gameZone ? "gamezone events" : "special keys", provider->getName());
     return true;
 }
 
@@ -293,6 +332,14 @@ IOReturn local_thinkbook_WMIU::message(UInt32 type, IOService *provider, void *a
     if (type != kIOACPIMessageDeviceNotification || !argument || !wmi)
         return IOService::message(type, provider, argument);
     UInt32 event = *(UInt32 *)argument;
+    if (gameZone) {
+        eventCount++;
+        setProperty("GameZoneEvents", eventCount, 32);
+        setProperty("LastGameZoneEvent", event, 32);
+        LOG("gamezone notify 0x%x", event);
+        messageClients(kTBMessageGameZoneEvent, (void *)(uintptr_t)event);
+        return kIOReturnSuccess;
+    }
     if (event != 0xD0) {
         LOG("special keys: ignored notify 0x%x", event);
         return kIOReturnSuccess;

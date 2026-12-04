@@ -109,10 +109,21 @@ struct DriversView: View {
         .frame(minWidth: 900, minHeight: 640)
         .onAppear { model.refresh() }
         .disabled(model.busy != nil)
+        // Window-level action goes in the toolbar, which the system draws as Liquid Glass.
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button(action: model.refresh) { Label("Refresh", systemImage: "arrow.clockwise") }
+                    .help(L("Refresh"))
+                    .disabled(model.busy != nil)
+            }
+        }
+        // While a step runs, a floating glass chip shows it (functional layer, above the content).
         .overlay(alignment: .topTrailing) {
             if let b = model.busy {
                 HStack(spacing: 6) { ProgressView().controlSize(.small); Text(b).font(.caption) }
-                    .padding(8).background(.regularMaterial, in: Capsule()).padding(8)
+                    .padding(.horizontal, 10).padding(.vertical, 6)
+                    .glassChip()
+                    .padding(8)
             }
         }
     }
@@ -139,7 +150,7 @@ struct DriversView: View {
                         Button("Check & prepare", action: model.prepareSpeakers)
                             .disabled(model.speakers.isSupportedHardware == false)
                         if let p = model.prepared, !(p.changes.isEmpty && p.kextsToCopy.isEmpty) {
-                            Button("Install…", action: model.applySpeakers).buttonStyle(.borderedProminent)
+                            Button("Install…", action: model.applySpeakers).glassButtonStyle(prominent: true)
                         }
                     }
                     if model.speakers.isSupportedHardware == false {
@@ -188,7 +199,7 @@ struct DriversView: View {
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack {
                 if !model.mic.kextInstalled {
-                    Button("Build & install…", action: model.installMic).buttonStyle(.borderedProminent)
+                    Button("Build & install…", action: model.installMic).glassButtonStyle(prominent: true)
                         .disabled(model.mic.isSupportedHardware != true)
                 } else {
                     if model.mic.loadedVersion != nil && !model.mic.published && model.mic.helperInstalled {
@@ -256,7 +267,7 @@ struct DriversView: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
+        .contentCard(minRadius: 12)   // content layer: plain fill, not glass
     }
 
     private var logView: some View {
@@ -265,7 +276,6 @@ struct DriversView: View {
                 Text("Log").font(.subheadline.weight(.semibold))
                 if let e = model.error { Text(e).font(.caption).foregroundStyle(.red).lineLimit(2) }
                 Spacer()
-                Button("Refresh", action: model.refresh)
                 Button("Clear") { model.log.removeAll(); model.error = nil }
             }
             ScrollViewReader { proxy in

@@ -23,6 +23,10 @@ final class ToolboxModel: ObservableObject {
     private var device: ThinkBook?
     private var timer: Timer?
     private var muteSync: MuteSync?
+    private var hotkeyTimer: Timer?
+    private var vpcEvents: KextEventListener?
+    /// Firmware event id (EC0.WEID) the VPC device reports for Fn+Q (EC query _Q44).
+    static let fnQEvent: UInt32 = 0xF4
     @Published private(set) var muteLightsAvailable = false
     @Published var syncMuteKeys: Bool {
         didSet { UserDefaults.standard.set(syncMuteKeys, forKey: "syncMuteKeys"); updateMuteSync() }
@@ -48,6 +52,7 @@ final class ToolboxModel: ObservableObject {
         timer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.refresh() }
         }
+        startHotkeyPopups()
 
         speakerProfile = SpeakerProfile(rawValue: UserDefaults.standard.string(forKey: "speakerProfile") ?? "") ?? .dynamic
         // The short-lived per-app Auto mode was folded into the adaptive Dynamic mode.
@@ -204,9 +209,46 @@ final class ToolboxModel: ObservableObject {
         battery = BatteryInfo.read()
         screenshotKeys = ScreenshotKeys.isOn
         if let d = device {
-            state = d.readState()
+            updateState(d.readState())
             sensors = d.readSensors()
         }
+    }
+
+    // MARK: Hotkey popups
+
+    /// Fn+Space and Fn+Esc are handled by the keyboard controller itself, so their result is
+    /// polled (twice a second) and shown when it changes. Changes made from the panel go through
+    /// run(), which updates `state` first, so they don't pop up.
+    private func startHotkeyPopups() {
+        hotkeyTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, let d = self.device else { return }
+                self.updateState(d.readState())
+            }
+        }
+        vpcEvents = KextEventListener(.vpc) { [weak self] weid in
+            Task { @MainActor in self?.handleVPCEvent(weid) }
+        }
+    }
+
+    private func updateState(_ new: ToolboxState) {
+        let old = state
+        guard new != old else { return }
+        state = new
+        if let on = new.fnLock, let was = old.fnLock, on != was { HUD.shared.show(.fnLock(on)) }
+        if let l = new.keyboardBacklight, let was = old.keyboardBacklight, l != was {
+            HUD.shared.show(.backlight(l, levels: new.keyboardBacklightLevels))
+        }
+        if let m = new.performanceMode, let was = old.performanceMode, m != was { HUD.shared.show(.power(m)) }
+    }
+
+    /// Fn+Q cycles the power mode, as Vantage does on Windows.
+    private func handleVPCEvent(_ weid: UInt32) {
+        guard weid == Self.fnQEvent, let current = state.performanceMode else { return }
+        let all = PerformanceMode.allCases
+        let next = all[((all.firstIndex(of: current) ?? 0) + 1) % all.count]
+        setPerformance(next)
+        HUD.shared.show(.power(next))
     }
 
     private func run(_ action: (ThinkBook) throws -> Void) {
@@ -238,6 +280,7 @@ final class ToolboxModel: ObservableObject {
         let sync = MuteSync(vpc: d.vpc)
         muteLightsAvailable = sync.available
         guard syncMuteKeys, sync.available else { return }
+        sync.onMicToggle = { muted in Task { @MainActor in HUD.shared.show(.mic(muted: muted)) } }
         sync.start()
         muteSync = sync
     }
