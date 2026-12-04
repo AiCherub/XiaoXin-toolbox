@@ -20,7 +20,7 @@
 - **声音：** 扬声器调校，还原联想为本机做的杜比扬声器设置，有电影、音乐、游戏、人声模式，能识别人声或音乐并自动调整的动态模式，以及动态和电影模式下更宽的声场
 - **键盘：** Fn 锁定、键盘背光、F1/F4 静音键及指示灯、F10 / PrtSc 截屏键
 - **桌面小组件：** 显示性能模式、温度、风扇和扬声器调校
-- **驱动窗口：** 检查并安装[扬声器（仅适用于G4）](https://github.com/pandariayu/ThinkBook16p-Gen4-macOS-Speakers)和[麦克风（仅适用于G4）](https://github.com/pandariayu/ThinkBook16p-Gen4-macOS-Microphone)驱动
+- **驱动：** 检查并安装[扬声器（仅适用于G4）](https://github.com/pandariayu/ThinkBook16p-Gen4-macOS-Speakers)和[麦克风（仅适用于G4）](https://github.com/pandariayu/ThinkBook16p-Gen4-macOS-Microphone)驱动
 
 ## 安装
 
