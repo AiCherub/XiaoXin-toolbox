@@ -70,9 +70,17 @@ struct ThinkBookToolboxApp: App {
             ToolboxView()
                 .environmentObject(model)
         } label: {
+            // Spoken label: the app's name plus the current power mode, not the symbol's name.
             Image(systemName: model.state.performanceMode?.symbol ?? "laptopcomputer")
+                .accessibilityLabel(model.state.performanceMode.map { "ThinkBook Toolbox, " + $0.title }
+                                    ?? "ThinkBook Toolbox")
         }
         .menuBarExtraStyle(.window)
+
+        Settings {
+            SettingsView()
+                .environmentObject(model)
+        }
 
         Window("ThinkBook Drivers", id: "drivers") {
             DriversView()
@@ -178,8 +186,7 @@ struct ToolboxView: View {
                             }
                             .frame(maxWidth: .infinity, minHeight: 44)
                         }
-                        .buttonStyle(.bordered)
-                        .tint(mode == current ? Color.accentColor : nil)
+                        .modeButtonStyle(selected: mode == current)
                     }
                 }
             } else {
@@ -214,8 +221,7 @@ struct ToolboxView: View {
                             }
                             .frame(maxWidth: .infinity, minHeight: 40)
                         }
-                        .buttonStyle(.bordered)
-                        .tint(p == model.speakerProfile ? Color.accentColor : nil)
+                        .modeButtonStyle(selected: p == model.speakerProfile)
                     }
                 }
                 if let c = model.dynamicContent, model.speakerProfile == .dynamic {
@@ -229,7 +235,7 @@ struct ToolboxView: View {
                     .fixedSize(horizontal: false, vertical: true)
                 if model.speakerStatus == .needsPermission {
                     HStack {
-                        Button("Ask again", action: model.askSpeakerPermissionAgain)
+                        Button("Ask Again", action: model.askSpeakerPermissionAgain)
                         Button("Open Settings") {
                             NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AudioCapture")!)
                         }
@@ -250,12 +256,6 @@ struct ToolboxView: View {
     private var keyboardSection: some View {
         card {
             toggle("Fn lock", "Use F1–F12 without holding Fn", model.state.fnLock, model.setFnLock)
-            if model.muteLightsAvailable {
-                toggle("Mute keys & lights", "F1/F4 mute speakers/mic; their lights follow macOS",
-                       model.syncMuteKeys, { model.syncMuteKeys = $0 })
-            }
-            toggle("Screenshot keys", "F10 copies an area (takes over ⌘⇧S); PrtSc opens the screenshot toolbar",
-                   model.screenshotKeys, model.setScreenshotKeys)
             if let level = model.state.keyboardBacklight, !model.state.keyboardBacklightLevels.isEmpty {
                 Picker("Backlight", selection: Binding(get: { level }, set: model.setBacklight)) {
                     ForEach(model.state.keyboardBacklightLevels) { Text($0.title).tag($0) }
@@ -267,9 +267,8 @@ struct ToolboxView: View {
 
     private var footer: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Toggle("Launch at login", isOn: Binding(get: { model.launchAtLogin }, set: model.setLaunchAtLogin))
-            Toggle("Re-apply power mode at launch", isOn: $model.reapplyPerformanceAtLaunch)
             HStack {
+                SettingsButton()
                 Button("Drivers…") {
                     // Close the menu bar panel first so it doesn't sit on top of the Drivers window.
                     // (`dismiss` does not close a MenuBarExtra panel; closing its window does, and
@@ -328,6 +327,90 @@ struct ToolboxView: View {
                 }
             }
             .toggleStyle(.switch)
+        }
+    }
+}
+
+// MARK: - Mode buttons
+
+extension View {
+    /// Selected mode: filled (prominent) button, not just a tint, and announced as selected.
+    @ViewBuilder
+    func modeButtonStyle(selected: Bool) -> some View {
+        Group {
+            if selected { self.buttonStyle(.borderedProminent) } else { self.buttonStyle(.bordered) }
+        }
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+// MARK: - Settings
+
+/// Closes the menu bar panel and opens the Settings window (⌘,).
+struct SettingsButton: View {
+    var body: some View {
+        if #available(macOS 14, *) {
+            ModernSettingsButton()
+        } else {
+            Button("Settings…") {
+                NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+                closeMenuBarPanel()
+                NSApp.activate(ignoringOtherApps: true)
+            }
+            .keyboardShortcut(",", modifiers: .command)
+        }
+    }
+}
+
+@available(macOS 14, *)
+private struct ModernSettingsButton: View {
+    @Environment(\.openSettings) private var openSettings
+    var body: some View {
+        Button("Settings…") {
+            openSettings()
+            closeMenuBarPanel()
+            NSApp.activate(ignoringOtherApps: true)
+        }
+        .keyboardShortcut(",", modifiers: .command)
+    }
+}
+
+/// `dismiss` doesn't close a MenuBarExtra panel; closing its window does.
+@MainActor
+func closeMenuBarPanel() {
+    NSApp.windows.first { $0.className.contains("MenuBarExtra") }?.close()
+}
+
+/// App options that are set once: kept out of the menu bar panel.
+struct SettingsView: View {
+    @EnvironmentObject var model: ToolboxModel
+
+    var body: some View {
+        Form {
+            Section("General") {
+                Toggle("Launch at login", isOn: Binding(get: { model.launchAtLogin }, set: model.setLaunchAtLogin))
+                Toggle("Re-apply power mode at launch", isOn: $model.reapplyPerformanceAtLaunch)
+            }
+            Section("Keyboard") {
+                if model.muteLightsAvailable {
+                    row("Mute keys & lights", "F1/F4 mute speakers/mic; their lights follow macOS",
+                        Binding(get: { model.syncMuteKeys }, set: { model.syncMuteKeys = $0 }))
+                }
+                row("Screenshot keys", "F10 copies an area (takes over ⌘⇧S); PrtSc opens the screenshot toolbar",
+                    Binding(get: { model.screenshotKeys }, set: model.setScreenshotKeys))
+            }
+        }
+        .formStyle(.grouped)
+        .frame(width: 460)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func row(_ title: LocalizedStringKey, _ help: LocalizedStringKey, _ isOn: Binding<Bool>) -> some View {
+        Toggle(isOn: isOn) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                Text(help).font(.caption).foregroundStyle(.secondary)
+            }
         }
     }
 }

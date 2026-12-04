@@ -136,7 +136,7 @@ struct DriversView: View {
                 } else {
                     simpleHDARow(efi)
                     HStack {
-                        Button("Check & prepare", action: model.prepareSpeakers)
+                        Button("Check & Prepare", action: model.prepareSpeakers)
                             .disabled(model.speakers.isSupportedHardware == false)
                         if let p = model.prepared, !(p.changes.isEmpty && p.kextsToCopy.isEmpty) {
                             Button("Install…", action: model.applySpeakers).buttonStyle(.borderedProminent)
@@ -188,16 +188,16 @@ struct DriversView: View {
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack {
                 if !model.mic.kextInstalled {
-                    Button("Build & install…", action: model.installMic).buttonStyle(.borderedProminent)
+                    Button("Build & Install…", action: model.installMic).buttonStyle(.borderedProminent)
                         .disabled(model.mic.isSupportedHardware != true)
                 } else {
                     if model.mic.loadedVersion != nil && !model.mic.published && model.mic.helperInstalled {
-                        Button("Switch on now…", action: model.switchMicOn)
+                        Button("Switch On Now…", action: model.switchMicOn)
                     }
                     if model.mic.autostartInstalled {
-                        Button("Remove auto switch-on…", action: model.removeAutostart)
+                        Button("Remove Auto Switch-On…", action: model.removeAutostart)
                     } else if model.mic.helperInstalled {
-                        Button("Set up auto switch-on…", action: model.installAutostart)
+                        Button("Set Up Auto Switch-On…", action: model.installAutostart)
                     }
                 }
             }
