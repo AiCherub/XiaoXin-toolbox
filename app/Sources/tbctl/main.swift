@@ -130,12 +130,21 @@ do {
         try tb.setPerformanceMode(mode)
     case "keys":
         func listen(_ kind: KextEventListener.Kind, _ label: String) -> KextEventListener? {
-            KextEventListener(kind) { code in print(label + String(format: " 0x%02X", code)); fflush(stdout) }
+            KextEventListener(kind) { code in
+                if kind == .vpcBit {
+                    let bit = (code >> 16) & 0xFFFF
+                    let data = code & 0xFFFF
+                    print(String(format: "%@ bit %u data 0x%02X", label, bit, data))
+                } else {
+                    print(label + String(format: " 0x%02X", code))
+                }
+                fflush(stdout)
+            }
         }
-        let listeners = [listen(.specialKey, "special key"), listen(.vpc, "VPC event (WEID)"),
-                         listen(.gameZone, "GameZone event")].compactMap { $0 }
+        let listeners = [listen(.specialKey, "special key"), listen(.vpcBit, "VPC bit"),
+                         listen(.vpc, "VPC event (WEID)"), listen(.gameZone, "GameZone event")].compactMap { $0 }
         guard !listeners.isEmpty else { fail("The ThinkBookVPC kext's event drivers are not loaded.") }
-        if listeners.count < 3 { print("(VPC/GameZone events need ThinkBookVPC 1.3.0 or newer)") }
+        if listeners.count < 3 { print("(VPC/WMI events need an updated ThinkBookVPC.kext in EFI)") }
         print("Press keys… (Ctrl-C to stop)"); fflush(stdout)
         withExtendedLifetime(listeners) { dispatchMain() }
     case "led":

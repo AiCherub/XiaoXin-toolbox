@@ -49,19 +49,26 @@ public:
 
     IOReturn evaluate(uint32_t method, uint32_t arg, uint32_t *result);
     bool hasMethod(uint32_t method);
-    // Firmware notifications on VPC0 (hotkeys such as Fn+Q). Records EC0.WEID, the event id the
-    // firmware stored, and forwards it to user-space clients as kTBMessageVPCEvent.
+    // Firmware notifications on VPC0 (hotkeys such as Fn+Q, mic mute, touchpad, airplane, mirror).
+    // Supports both IdeaPad/ThinkBook VPCR/VPCW 16-bit event bitmask (kTBMessageVPCBitEvent)
+    // and ThinkBook 16p G4 EC0.WEID notifications (kTBMessageVPCEvent).
     IOReturn message(UInt32 type, IOService *provider, void *argument) override;
     IOReturn readEC(uint8_t *out, uint32_t size);
 
 private:
     IOACPIPlatformDevice *vpc = nullptr;
-    IOACPIPlatformDevice *wmiu = nullptr;   // \_SB.WMIU, for WMSK (found lazily)
+    IOACPIPlatformDevice *wmiu = nullptr;   // \_SB.WMIU / WMIL, for WMSK (found lazily)
     IOLock *lock = nullptr;
     IOACPIPlatformDevice *findWMIU();
     IOACPIPlatformDevice *findEC();
-    IOACPIPlatformDevice *ec = nullptr;      // \_SB.PC00.LPCB.EC0, for WEID (found lazily)
+    IOACPIPlatformDevice *ec = nullptr;      // parent EC (H_EC / EC0 / PNP0C09), found lazily
     uint32_t vpcEventCount = 0;
+    uint32_t vpcBitEventCount = 0;
+    bool hasVPCBitEvents = false;
+    int lastTouchpadHW = -1;                 // -1 unknown, 0 off, 1 on (dedupes EC reports)
+    bool vpcWrite(uint32_t cmd, uint32_t data);
+    bool vpcRead(uint32_t cmd, uint32_t *result);
+    bool readVPCECData(uint32_t cmd, uint32_t *result);
     void publishState();
 
     // EC RAM (mapped lazily, read-only, uncached)
@@ -80,8 +87,11 @@ private:
 // GameZone WMI (\_SB.GZFD, _UID "GMZN") notification; argument = the notify code. Recorded only:
 // the driver never calls GZFD._WED, which can change power settings by itself.
 #define kTBMessageGameZoneEvent iokit_vendor_specific_msg(0x56)
+// IdeaPad/ThinkBook VPC2004 bitmask event (via VPCR/VPCW, as in YogaSMC IdeaVPC / ideapad-laptop).
+// Argument packs: ((uint32_t)vpc_bit << 16) | (data & 0xFFFF).
+#define kTBMessageVPCBitEvent iokit_vendor_specific_msg(0x57)
 
-// Attaches to the Lenovo "Super Hotkey" WMI device (\_SB.WMIU, PNP0C14, _UID "LSK20").
+// Attaches to the Lenovo "Super Hotkey" WMI device (\_SB.WMIU / WMIL, PNP0C14, _UID "LSK20" or "LSK").
 class local_thinkbook_WMIU : public IOService {
     OSDeclareDefaultStructors(local_thinkbook_WMIU)
 
@@ -94,7 +104,8 @@ public:
 private:
     IOACPIPlatformDevice *wmi = nullptr;
     uint32_t eventCount = 0;
-    bool gameZone = false;          // attached to GZFD (record only) instead of WMIU
+    bool gameZone = false;          // attached to GZFD (record only) instead of WMIU/WMIL
+    bool eventEnabledD0 = false;    // whether WED0(1) was called in start()
 };
 
 class local_thinkbook_VPCUserClient : public IOUserClient {

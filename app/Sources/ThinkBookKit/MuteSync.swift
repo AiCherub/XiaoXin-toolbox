@@ -127,28 +127,32 @@ public final class MicMuteHotKey {
 /// Listens for one kind of event the ThinkBookVPC kext forwards to user space.
 public final class KextEventListener {
     public enum Kind {
-        /// WMIU special keys, _WED(0xD0) codes. Not used by F1/F4 on the 16p Gen 4.
+        /// WMIU/WMIL special keys, _WED codes (LSK20 and LSK).
         case specialKey
-        /// VPC0 notifications (kext 1.3.0+); the code is EC0.WEID (e.g. 0xF4 for Fn+Q).
+        /// VPC0 WEID notifications (kext 1.3.0+, ThinkBook 16p G4); code is EC0.WEID (e.g. 0xF4 for Fn+Q).
         case vpc
         /// GameZone WMI notifications (kext 1.3.0+), recorded only.
         case gameZone
+        /// IdeaPad/ThinkBook VPC2004 VPCR/VPCW bitmask events: (bit << 16) | data.
+        case vpcBit
 
-        var serviceClass: String { self == .vpc ? "local_thinkbook_VPC" : "local_thinkbook_WMIU" }
-        /// The property that tells the two WMIU instances (special keys / GameZone) apart.
+        var serviceClass: String { (self == .vpc || self == .vpcBit) ? "local_thinkbook_VPC" : "local_thinkbook_WMIU" }
+        /// The property that tells the service / kext version apart.
         var counterProperty: String {
             switch self {
             case .specialKey: return "SpecialKeyEvents"
             case .vpc: return "VPCEvents"
             case .gameZone: return "GameZoneEvents"
+            case .vpcBit: return "VPCBitEvents"
             }
         }
-        /// iokit_vendor_specific_msg(0x54/0x55/0x56), see ThinkBookVPC.hpp.
+        /// iokit_vendor_specific_msg(0x54/0x55/0x56/0x57), see ThinkBookVPC.hpp.
         var message: UInt32 {
             switch self {
             case .specialKey: return 0xE3FF_8054
             case .vpc: return 0xE3FF_8055
             case .gameZone: return 0xE3FF_8056
+            case .vpcBit: return 0xE3FF_8057
             }
         }
     }

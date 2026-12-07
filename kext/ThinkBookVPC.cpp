@@ -1,6 +1,17 @@
 #include "ThinkBookVPC.hpp"
+#include <kern/clock.h>
 
 #define LOG(fmt, ...) IOLog("ThinkBookVPC: " fmt "\n", ##__VA_ARGS__)
+
+// Lenovo IdeaPad / ThinkBook VPC2004 EC read commands (from ideapad-laptop / YogaSMC IdeaVPC).
+enum {
+    kTBVPCCmdRVPC1          = 0x10,
+    kTBVPCCmdRBLPower       = 0x18,
+    kTBVPCCmdRNovo          = 0x19,
+    kTBVPCCmdRVPC2          = 0x1A,
+    kTBVPCCmdRTouchpad      = 0x1B,
+    kTBVPCCmdRSpecialBtns   = 0x31,
+};
 
 static const char *kMethodNames[kTBMethodCount] = {
     "GBMD", "SBMC", "HALS", "SALS", "DYTC", "KBLC", "WMSK",
@@ -8,7 +19,7 @@ static const char *kMethodNames[kTBMethodCount] = {
 
 static bool isLenovoUtilityWMI(IOService *dev) {
     OSString *uid = OSDynamicCast(OSString, dev->getProperty("_UID"));
-    return uid && uid->isEqualTo("LSK20");
+    return uid && (uid->isEqualTo("LSK20") || uid->isEqualTo("LSK"));
 }
 
 static bool isGameZoneWMI(IOService *dev) {
@@ -95,6 +106,15 @@ bool local_thinkbook_VPC::start(IOService *provider) {
         LOG("%s %s", kMethodNames[m], hasMethod(m) ? "present" : "missing");
     }
 
+    hasVPCBitEvents = (vpc->validateObject("VPCR") == kIOReturnSuccess &&
+                       vpc->validateObject("VPCW") == kIOReturnSuccess);
+    LOG("VPCR/VPCW %s", hasVPCBitEvents ? "present" : "missing");
+
+    // Publish event counters immediately so user-space KextEventListener always matches at launch.
+    setProperty("VPCEvents", 0ULL, 32);
+    setProperty("VPCBitEvents", 0ULL, 32);
+    setProperty("HasVPCR", hasVPCBitEvents);
+
     publishState();
     setProperty("IOUserClientClass", "local_thinkbook_VPCUserClient");
     registerService();
@@ -104,31 +124,145 @@ bool local_thinkbook_VPC::start(IOService *provider) {
 
 IOACPIPlatformDevice *local_thinkbook_VPC::findEC() {
     if (ec) return ec;
-    if (OSDictionary *match = IOService::nameMatching("EC0")) {
-        if (OSIterator *it = IOService::getMatchingServices(match)) {
-            while (OSObject *o = it->getNextObject()) {
-                IOACPIPlatformDevice *d = OSDynamicCast(IOACPIPlatformDevice, o);
-                if (d && d->validateObject("WEID") == kIOReturnSuccess) { d->retain(); ec = d; break; }
-            }
-            it->release();
+    // Prefer the direct ACPI parent of VPC0 (e.g. H_EC or EC0).
+    if (vpc) {
+        if (IOACPIPlatformDevice *parent = OSDynamicCast(IOACPIPlatformDevice, vpc->getParentEntry(gIOACPIPlane))) {
+            parent->retain();
+            ec = parent;
+            return ec;
         }
-        match->release();
+    }
+    const char *candidates[] = {"PNP0C09", "EC0", "H_EC"};
+    for (uint32_t i = 0; i < 3 && !ec; i++) {
+        if (OSDictionary *match = IOService::nameMatching(candidates[i])) {
+            if (OSIterator *it = IOService::getMatchingServices(match)) {
+                while (OSObject *o = it->getNextObject()) {
+                    IOACPIPlatformDevice *d = OSDynamicCast(IOACPIPlatformDevice, o);
+                    if (d) { d->retain(); ec = d; break; }
+                }
+                it->release();
+            }
+            match->release();
+        }
     }
     return ec;
+}
+
+bool local_thinkbook_VPC::vpcWrite(uint32_t cmd, uint32_t data) {
+    OSNumber *a0 = OSNumber::withNumber(cmd, 32);
+    OSNumber *a1 = OSNumber::withNumber(data, 32);
+    if (!a0 || !a1) {
+        OSSafeReleaseNULL(a0);
+        OSSafeReleaseNULL(a1);
+        return false;
+    }
+    OSObject *params[2] = {a0, a1};
+    UInt32 out = 0;
+    IOReturn ret = vpc->evaluateInteger("VPCW", &out, params, 2);
+    a0->release();
+    a1->release();
+    return ret == kIOReturnSuccess;
+}
+
+bool local_thinkbook_VPC::vpcRead(uint32_t cmd, uint32_t *result) {
+    OSNumber *a0 = OSNumber::withNumber(cmd, 32);
+    if (!a0) return false;
+    OSObject *params[1] = {a0};
+    UInt32 out = 0;
+    IOReturn ret = vpc->evaluateInteger("VPCR", &out, params, 1);
+    a0->release();
+    if (ret != kIOReturnSuccess) return false;
+    *result = out;
+    return true;
+}
+
+bool local_thinkbook_VPC::readVPCECData(uint32_t cmd, uint32_t *result) {
+    if (!vpcWrite(1, cmd)) return false;
+    uint64_t abstime = 0, deadline = 0, now = 0;
+    nanoseconds_to_absolutetime(200ULL * 1000000ULL, &abstime);
+    clock_get_uptime(&now);
+    clock_absolutetime_interval_to_deadline(abstime, &deadline);
+    uint32_t spins = 0;
+    while (now < deadline) {
+        uint32_t status = 0;
+        if (!vpcRead(1, &status)) return false;
+        if (status == 0) return vpcRead(0, result);
+        if (spins++ < 4) IODelay(250); else IOSleep(1);
+        clock_get_uptime(&now);
+    }
+    LOG("VPCR cmd 0x%x timed out", cmd);
+    return false;
 }
 
 IOReturn local_thinkbook_VPC::message(UInt32 type, IOService *provider, void *argument) {
     if (type != kIOACPIMessageDeviceNotification || provider != vpc)
         return IOService::message(type, provider, argument);
     UInt32 notify = argument ? *(UInt32 *)argument : 0;
-    UInt32 weid = 0;
-    if (IOACPIPlatformDevice *e = findEC()) e->evaluateInteger("WEID", &weid);
-    vpcEventCount++;
-    setProperty("VPCEvents", vpcEventCount, 32);
-    setProperty("LastVPCEvent", weid, 32);
     setProperty("LastVPCNotify", notify, 32);
-    LOG("VPC notify 0x%x WEID 0x%x", notify, weid);
-    messageClients(kTBMessageVPCEvent, (void *)(uintptr_t)weid);
+
+    bool handledBits = false;
+    if (hasVPCBitEvents) {
+        uint32_t vpc1 = 0, vpc2 = 0;
+        uint32_t pending[16];
+        uint32_t pendingCount = 0;
+        uint32_t mask = 0;
+
+        IOLockLock(lock);
+        bool ok1 = readVPCECData(kTBVPCCmdRVPC1, &vpc1);
+        bool ok2 = ok1 ? readVPCECData(kTBVPCCmdRVPC2, &vpc2) : false;
+        if (ok1) {
+            mask = (vpc1 & 0xFF) | (ok2 ? ((vpc2 & 0xFF) << 8) : 0);
+            for (uint32_t bit = 0; bit < 16; bit++) {
+                if (!(mask & (1U << bit))) continue;
+                uint32_t data = 0;
+                if (bit == 0) {
+                    readVPCECData(kTBVPCCmdRSpecialBtns, &data);
+                } else if (bit == 2) {
+                    readVPCECData(kTBVPCCmdRBLPower, &data);
+                } else if (bit == 3) {
+                    readVPCECData(kTBVPCCmdRNovo, &data);
+                } else if (bit == 5) {
+                    if (readVPCECData(kTBVPCCmdRTouchpad, &data)) {
+                        int hw = data ? 1 : 0;
+                        if (lastTouchpadHW == hw) continue; // skip duplicate hardware report
+                        lastTouchpadHW = hw;
+                        data = (uint32_t)hw;
+                    }
+                }
+                pending[pendingCount++] = (bit << 16) | (data & 0xFFFF);
+            }
+        }
+        IOLockUnlock(lock);
+
+        if (pendingCount > 0) {
+            handledBits = true;
+            for (uint32_t i = 0; i < pendingCount; i++) {
+                uint32_t packed = pending[i];
+                uint32_t bit = packed >> 16;
+                uint32_t data = packed & 0xFFFF;
+                vpcBitEventCount++;
+                setProperty("VPCBitEvents", vpcBitEventCount, 32);
+                setProperty("LastVPCBit", bit, 32);
+                setProperty("LastVPCBitData", data, 32);
+                LOG("VPC bit %u data 0x%x (mask 0x%x)", bit, data, mask);
+                messageClients(kTBMessageVPCBitEvent, (void *)(uintptr_t)packed);
+            }
+        }
+    }
+
+    if (!handledBits) {
+        UInt32 weid = 0;
+        if (IOACPIPlatformDevice *e = findEC()) {
+            if (e->validateObject("WEID") == kIOReturnSuccess) {
+                e->evaluateInteger("WEID", &weid);
+            }
+        }
+        vpcEventCount++;
+        setProperty("VPCEvents", vpcEventCount, 32);
+        setProperty("LastVPCEvent", weid, 32);
+        LOG("VPC notify 0x%x WEID 0x%x", notify, weid);
+        messageClients(kTBMessageVPCEvent, (void *)(uintptr_t)weid);
+    }
     return kIOReturnSuccess;
 }
 
@@ -147,7 +281,7 @@ void local_thinkbook_VPC::stop(IOService *provider) {
 
 IOACPIPlatformDevice *local_thinkbook_VPC::findWMIU() {
     if (wmiu) return wmiu;
-    OSDictionary *match = IOService::nameMatching("WMIU");
+    OSDictionary *match = IOService::nameMatching("PNP0C14");
     if (!match) return nullptr;
     OSIterator *it = IOService::getMatchingServices(match);
     match->release();
@@ -317,6 +451,18 @@ bool local_thinkbook_WMIU::start(IOService *provider) {
     if (!wmi) return false;
     wmi->retain();
     gameZone = isGameZoneWMI(wmi);
+    if (OSString *uid = OSDynamicCast(OSString, wmi->getProperty("_UID"))) {
+        setProperty("WMIUID", uid);
+    }
+    if (!gameZone && wmi->validateObject("WED0") == kIOReturnSuccess) {
+        if (OSNumber *en = OSNumber::withNumber(1ULL, 32)) {
+            OSObject *params[1] = {en};
+            if (wmi->evaluateObject("WED0", nullptr, params, 1) == kIOReturnSuccess) {
+                eventEnabledD0 = true;
+            }
+            en->release();
+        }
+    }
     setProperty(gameZone ? "GameZoneEvents" : "SpecialKeyEvents", 0ULL, 32);
     registerService();
     LOG("%s: attached to %s", gameZone ? "gamezone events" : "special keys", provider->getName());
@@ -324,6 +470,14 @@ bool local_thinkbook_WMIU::start(IOService *provider) {
 }
 
 void local_thinkbook_WMIU::stop(IOService *provider) {
+    if (eventEnabledD0 && wmi) {
+        if (OSNumber *dis = OSNumber::withNumber(0ULL, 32)) {
+            OSObject *params[1] = {dis};
+            wmi->evaluateObject("WED0", nullptr, params, 1);
+            dis->release();
+        }
+        eventEnabledD0 = false;
+    }
     OSSafeReleaseNULL(wmi);
     IOService::stop(provider);
 }
@@ -340,26 +494,43 @@ IOReturn local_thinkbook_WMIU::message(UInt32 type, IOService *provider, void *a
         messageClients(kTBMessageGameZoneEvent, (void *)(uintptr_t)event);
         return kIOReturnSuccess;
     }
-    if (event != 0xD0) {
-        LOG("special keys: ignored notify 0x%x", event);
-        return kIOReturnSuccess;
-    }
-    // _WED(0xD0) returns the key code the EC stored for this press.
-    OSNumber *arg = OSNumber::withNumber(0xD0ULL, 32);
+
+    // Evaluate _WED(event); supports both Integer and Buffer returns (used by LSK and LSK20).
+    OSNumber *arg = OSNumber::withNumber((uint64_t)event, 32);
     if (!arg) return kIOReturnNoMemory;
     OSObject *params[1] = {arg};
-    UInt32 code = 0;
-    IOReturn r = wmi->evaluateInteger("_WED", &code, params, 1);
+    OSObject *result = nullptr;
+    IOReturn r = wmi->evaluateObject("_WED", &result, params, 1);
     arg->release();
-    if (r != kIOReturnSuccess) {
-        LOG("special keys: _WED failed 0x%x", r);
-        return kIOReturnSuccess;
+
+    UInt32 code = 0;
+    bool haveCode = false;
+    if (r == kIOReturnSuccess && result) {
+        if (OSNumber *num = OSDynamicCast(OSNumber, result)) {
+            code = num->unsigned32BitValue();
+            haveCode = true;
+        } else if (OSData *data = OSDynamicCast(OSData, result)) {
+            uint32_t len = data->getLength();
+            if (len > 0) {
+                const uint8_t *bytes = reinterpret_cast<const uint8_t *>(data->getBytesNoCopy());
+                uint32_t n = len > 4 ? 4 : len;
+                for (uint32_t i = 0; i < n; i++) code |= ((UInt32)bytes[i]) << (i * 8);
+                haveCode = true;
+            }
+        }
     }
+    OSSafeReleaseNULL(result);
+
+    UInt32 forwarded = haveCode
+        ? (event == 0xD0 ? code : (((event & 0xFF) << 24) | (code & 0x00FFFFFF)))
+        : (0xFF000000U | (event & 0xFF));
+
     eventCount++;
     setProperty("SpecialKeyEvents", eventCount, 32);
-    setProperty("LastSpecialKey", code, 32);
-    LOG("special key 0x%x", code);
-    messageClients(kTBMessageSpecialKey, (void *)(uintptr_t)code);
+    setProperty("LastSpecialNotify", event, 32);
+    setProperty("LastSpecialKey", forwarded, 32);
+    LOG("special key notify 0x%x -> 0x%x (haveCode=%d)", event, forwarded, haveCode ? 1 : 0);
+    messageClients(kTBMessageSpecialKey, (void *)(uintptr_t)forwarded);
     return kIOReturnSuccess;
 }
 
