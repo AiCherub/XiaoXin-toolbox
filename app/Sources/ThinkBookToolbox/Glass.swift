@@ -1,19 +1,12 @@
 import SwiftUI
 
-// Liquid Glass styling, following Apple's HIG ("Materials", "Adopting Liquid Glass"):
-//   - Glass is for the functional layer (controls, chips, toolbars), never for content.
-//     Cards that hold settings and readouts stay a plain fill.
-//   - Use it sparingly; at most one or two prominent (tinted) controls per view.
-//   - Group neighbouring glass in a GlassEffectContainer (rendering + morphing).
-//   - Inner corners are concentric with their container.
-//   - No glass on glass: glass can't sample other glass, so a glass button on the menu bar
-//     panel (itself glass) renders flat, without its tint or shadow. Buttons inside the panel
-//     are solid tiles instead (`tileButtonStyle`); glass buttons are for ordinary windows.
-// Everything here is macOS 26+; macOS 13–15 keep the previous look.
+// Shared controls. Standard SwiftUI/AppKit components first (HIG): system button styles, which
+// macOS 26 draws as Liquid Glass where it applies (toolbars, windows), and no custom glass on the
+// menu bar panel, which is already glass (glass can't sample glass).
 
 extension View {
-    /// System glass button style (`.glass` / `.glassProminent`), or bordered on older macOS.
-    /// For buttons in ordinary windows, not on the glass panel (see above).
+    /// The system's glass button style on macOS 26 (`.glass` / `.glassProminent`), bordered
+    /// before. For buttons in ordinary windows.
     @ViewBuilder
     func glassButtonStyle(prominent: Bool = false) -> some View {
         if #available(macOS 26.0, *) {
@@ -23,91 +16,21 @@ extension View {
         }
     }
 
-    /// A solid tile button for the menu bar panel: white (light) or faint white (dark) with a soft
-    /// shadow, or the accent colour when `prominent`. Same size either way.
-    func tileButtonStyle(prominent: Bool = false) -> some View {
-        buttonStyle(TileButtonStyle(prominent: prominent))
-    }
-
-    /// A small floating chip (status/badge) on regular glass, optionally tinted.
+    /// Round bordered buttons (macOS 14+; rounded rectangles before).
     @ViewBuilder
-    func glassChip(tint: Color? = nil) -> some View {
-        if #available(macOS 26.0, *) {
-            glassEffect(tint.map { Glass.regular.tint($0).interactive() } ?? Glass.regular.interactive(), in: .capsule)
-        } else {
-            background(.regularMaterial, in: Capsule())
-        }
+    func circleButtonShape() -> some View {
+        if #available(macOS 14.0, *) { buttonBorderShape(.circle) } else { self }
     }
 
-    /// A content-layer card: a plain fill (never glass) whose corners are concentric with the
-    /// enclosing container shape, but never tighter than `minRadius`.
-    @ViewBuilder
-    func contentCard(minRadius: CGFloat) -> some View {
-        if #available(macOS 26.0, *) {
-            modifier(ContentCardFill(shape: ConcentricRectangle(corners: .concentric(minimum: .fixed(minRadius)),
-                                                                isUniform: true)))
-        } else {
-            background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: minRadius))
-        }
+    /// Mode buttons: option tiles, accent-tinted and outlined when selected.
+    func modeButtonStyle(selected: Bool) -> some View {
+        buttonStyle(OptionButtonStyle(selected: selected))
     }
 }
 
-struct TileButtonStyle: ButtonStyle {
-    let prominent: Bool
-    @Environment(\.colorScheme) private var scheme
-    @Environment(\.isEnabled) private var isEnabled
-
-    func makeBody(configuration: Configuration) -> some View {
-        let light = scheme == .light
-        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
-        let fill: AnyShapeStyle = prominent ? AnyShapeStyle(Color.accentColor)
-            : AnyShapeStyle(light ? Color.white : Color.white.opacity(0.12))
-        configuration.label
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .foregroundStyle(prominent ? AnyShapeStyle(.white)
-                             : isEnabled ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary))
-            .background {
-                shape.fill(fill)
-                    .overlay(shape.strokeBorder(light ? Color.black.opacity(0.05) : Color.white.opacity(0.08),
-                                                lineWidth: 0.5))
-                    .shadow(color: prominent ? Color.accentColor.opacity(0.35) : .black.opacity(light ? 0.12 : 0.3),
-                            radius: prominent ? 4 : 2, y: 1)
-            }
-            .brightness(configuration.isPressed ? (light ? -0.06 : 0.08) : 0)
-            .contentShape(shape)
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .animation(.smooth(duration: 0.12), value: configuration.isPressed)
-    }
-}
-
-private struct ContentCardFill<S: Shape>: ViewModifier {
-    let shape: S
-    @Environment(\.colorScheme) private var scheme
-
-    func body(content: Content) -> some View {
-        content.background(scheme == .light ? AnyShapeStyle(Color.black.opacity(0.07))
-                                            : AnyShapeStyle(.quaternary.opacity(0.5)), in: shape)
-    }
-}
-
-/// GlassEffectContainer on macOS 26 (so neighbouring glass blends and morphs), a plain group before.
-struct GlassGroup<Content: View>: View {
-    var spacing: CGFloat? = nil
-    @ViewBuilder var content: Content
-
-    var body: some View {
-        if #available(macOS 26.0, *) {
-            GlassEffectContainer(spacing: spacing) { content }
-        } else {
-            content
-        }
-    }
-}
-
-/// A row of mutually exclusive mode buttons (power modes, speaker modes). The selected one is the
-/// prominent (tinted) glass button; the others are regular glass. Selection changes animate unless
-/// Reduce Motion is on.
+/// A row of mutually exclusive mode buttons (power modes, speaker modes): option tiles, the
+/// selected one accent-tinted and outlined, and announced as selected. The selected
+/// icon bounces once (off with Reduce Motion).
 struct ModeButtonRow<Item: Identifiable & Hashable>: View {
     let items: [Item]
     let selected: Item?
@@ -120,8 +43,7 @@ struct ModeButtonRow<Item: Identifiable & Hashable>: View {
     @State private var bounces: [Item: Int] = [:]
 
     var body: some View {
-        Group {
-            HStack(spacing: 6) {
+        HStack(spacing: 6) {
                 ForEach(items) { item in
                     Button { action(item) } label: {
                         VStack(spacing: 4) {
@@ -131,10 +53,9 @@ struct ModeButtonRow<Item: Identifiable & Hashable>: View {
                         }
                         .frame(maxWidth: .infinity, minHeight: minHeight)
                     }
-                    .tileButtonStyle(prominent: item == selected)
+                    .modeButtonStyle(selected: item == selected)
                     .accessibilityAddTraits(item == selected ? .isSelected : [])
                 }
-            }
         }
         .animation(reduceMotion ? nil : .smooth(duration: 0.25), value: selected)
         .onChange(of: selected) { new in
@@ -156,5 +77,26 @@ private struct ModeIcon: View {
         } else {
             Image(systemName: name)
         }
+    }
+}
+
+// MARK: - Row icons and option buttons (System Settings look)
+
+/// A coloured rounded-square icon with a white SF Symbol, as in System Settings' rows and sidebar.
+struct IconBadge: View {
+    let symbol: String
+    let color: Color
+    var size: CGFloat = 22
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: size * 5 / 22, style: .continuous)
+        Image(systemName: symbol)
+            .font(.system(size: size * 0.55, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(width: size, height: size)
+            .background(shape.fill(color.gradient))
+            .overlay(shape.strokeBorder(.white.opacity(contrast == .increased ? 0.6 : 0.18), lineWidth: 0.5))
+            .accessibilityHidden(true)
     }
 }

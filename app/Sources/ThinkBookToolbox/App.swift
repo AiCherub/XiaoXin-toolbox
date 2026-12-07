@@ -11,7 +11,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // window or the menu bar panel to a PNG and quit (add `-AppleLanguages "(zh-Hans)"` to check
         // a translation). Quit the running app first: the panel's model starts speaker tuning.
         if let i = args.firstIndex(of: "--snapshot-drivers"), i + 1 < args.count {
-            snapshot(DriversView(), size: NSSize(width: 900, height: 640), to: args[i + 1]); return
+            snapshot(DriversView(), size: NSSize(width: 640, height: 900), to: args[i + 1]); return
         }
         if let i = args.firstIndex(of: "--snapshot-settings"), i + 1 < args.count {
             snapshot(SettingsView().environmentObject(ToolboxModel()), size: NSSize(width: 460, height: 420), to: args[i + 1]); return
@@ -102,38 +102,37 @@ struct ThinkBookToolboxApp: App {
     }
 }
 
+// The menu bar panel, in QuotaView's Liquid Glass style: a progressive tint over the system
+// panel glass; charcoal translucent cards; outlined option tiles with a selection mark; round
+// icon buttons in the footer. Dark, light or following macOS (Settings → General).
 struct ToolboxView: View {
     @EnvironmentObject var model: ToolboxModel
     @Environment(\.openWindow) private var openWindow
+    @AppStorage(PanelAppearance.key) private var appearanceRaw = PanelAppearance.auto.rawValue
+    private var appearance: PanelAppearance { PanelAppearance(rawValue: appearanceRaw) ?? .auto }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 10) {
             header
-
             if let err = model.driverError {
-                Label(err, systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
-                    .font(.callout)
-                    .fixedSize(horizontal: false, vertical: true)
+                PanelCard {
+                    Label(err, systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
-
-            batterySection
-            performanceSection
-            soundSection
-            keyboardSection
-
+            performanceCard
+            soundCard
+            keyboardCard
             if let err = model.lastError {
-                Text(err).font(.caption).foregroundStyle(.red)
-                    .fixedSize(horizontal: false, vertical: true)
+                Text(err).font(.caption).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
             }
-
-            Divider()
             footer
         }
-        .padding(16)
-        .frame(width: 340)
-        // The panel's shape, so the cards inside get concentric corners (16 pt padding → 10 pt cards).
-        .containerShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .padding(14)
+        .frame(width: 360)
+        .background(PanelGlassBackground(cornerRadius: panelCornerRadius, appearance: appearance))
+        .panelAppearance(appearance)
         .onAppear { model.refresh() }
     }
 
@@ -143,18 +142,15 @@ struct ToolboxView: View {
         HStack {
             Text("ThinkBook Toolbox").font(.headline)
             Spacer()
-            // App version; click to check for updates. (A missing driver is already shown as an
-            // orange warning below the header.)
-            // Highlighted when an update is waiting; click to open the Software Update dialog.
-            // A waiting update is a status worth colour: a tinted glass chip that opens the Software
-            // Update dialog. Otherwise just the version, as plain text (checking by hand is
-            // "Check for Updates…" in Settings).
+            // A waiting update opens the Software Update dialog; otherwise just the version
+            // (checking by hand is "Check for Updates…" in Settings).
             if let u = model.update {
                 Button { model.checkForUpdates(userInitiated: true) } label: {
                     Label("Update available", systemImage: "arrow.down.circle.fill")
                         .font(.caption.weight(.semibold))
                         .padding(.horizontal, 9).padding(.vertical, 4)
-                        .glassChip(tint: .accentColor)
+                        .background(Capsule().fill(Color.accentColor.opacity(0.85)))
+                        .foregroundStyle(.white)
                 }
                 .buttonStyle(.plain)
                 .help(L("Version %@ is available", u.version))
@@ -163,65 +159,49 @@ struct ToolboxView: View {
                     .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
             }
         }
+        .padding(.horizontal, 4)
     }
 
-
-    private var batterySection: some View {
-        card {
-            if let b = model.battery {
-                HStack(spacing: 16) {
-                    stat("Charge", b.percent.map { "\($0)%" })
-                    stat("Health", b.healthPercent.map { "\($0)%" })
-                    stat("Cycles", b.cycleCount.map(String.init))
-                    stat("Temp", b.temperatureC.map { String(format: "%.0f°C", $0) })
-                }
-                if let w = b.watts, w != 0 {
-                    Text(L(w > 0 ? "Charging %.1f W" : "Discharging %.1f W", abs(w)))
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-            } else {
-                Text("No AppleSmartBattery data (install SMCBatteryManager).")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            toggle("Conservation mode", "Stops charging at about 80% to extend battery life",
-                   model.state.conservationMode, model.setConservation, note: "Stops charging at about 80%")
-            toggle("Rapid charge", "Faster charging; turns conservation mode off",
-                   model.state.rapidCharge, model.setRapidCharge, note: "Turns conservation mode off")
-        } title: { sectionTitle("Battery", "battery.75percent") }
-    }
-
-    private var performanceSection: some View {
-        card {
+    private var performanceCard: some View {
+        PanelCard {
+            PanelRow(title: "Power mode", symbol: "gauge.with.dots.needle.67percent", color: .orange)
             if let current = model.state.performanceMode {
                 ModeButtonRow(items: PerformanceMode.allCases, selected: current,
-                              symbol: { $0.symbol }, title: { $0.title }, minHeight: 44) { model.setPerformance($0) }
+                              symbol: { $0.symbol }, title: { $0.title }, minHeight: 40) { model.setPerformance($0) }
             } else {
-                unsupported
+                Text("Not available").foregroundStyle(.secondary)
             }
+            // Temperatures and fans together, below the modes.
             if let s = model.sensors {
-                HStack(spacing: 16) {
-                    stat("CPU", "\(s.cpuTempC)°C")
-                    stat("GPU", s.gpuTempC > 0 ? "\(s.gpuTempC)°C" : nil)
-                    stat("Fan 1", rpm(s.fan1RPM))
-                    stat("Fan 2", rpm(s.fan2RPM))
+                PanelDivider()
+                PanelRow(title: "Temperature", symbol: "thermometer.medium", color: .red, bold: false) {
+                    Text(verbatim: s.gpuTempC > 0 ? "CPU \(s.cpuTempC)°C · GPU \(s.gpuTempC)°C" : "CPU \(s.cpuTempC)°C")
+                        .monospacedDigit().foregroundStyle(.secondary)
                 }
-                .padding(.top, 2)
+                PanelRow(title: "Fans", symbol: "fan.fill", color: .teal, bold: false) {
+                    Text(verbatim: [s.fan1RPM, s.fan2RPM].map(rpm).joined(separator: " · "))
+                        .monospacedDigit().foregroundStyle(.secondary)
+                }
             }
-        } title: { sectionTitle("Power mode", "gauge.with.dots.needle.67percent") }
+        }
     }
 
-    private var soundSection: some View {
-        card {
-            toggle("Speaker tuning", "Lenovo's Dolby speaker EQ, boost and bass protection",
-                   model.speakerTuning, { model.speakerTuning = $0 },
-                   note: model.speakerOutputIsBuiltIn ? nil : "Built-in speakers only")
-                .disabled(!model.speakerOutputIsBuiltIn)
+    private var soundCard: some View {
+        PanelCard {
+            PanelRow(title: "Speaker tuning",
+                     subtitle: model.speakerOutputIsBuiltIn ? nil : "Built-in speakers only",
+                     symbol: "hifispeaker.2.fill", color: .pink) {
+                Toggle("", isOn: Binding(get: { model.speakerTuning && model.speakerOutputIsBuiltIn },
+                                         set: { model.speakerTuning = $0 }))
+                    .labelsHidden().toggleStyle(.switch)
+                    .disabled(!model.speakerOutputIsBuiltIn)
+            }
+            .help(Text("Lenovo's Dolby speaker EQ, boost and bass protection"))
             if model.speakerTuning && model.speakerOutputIsBuiltIn {
                 ModeButtonRow(items: SpeakerProfile.allCases, selected: model.speakerProfile,
                               symbol: { $0.symbol }, title: { $0.title }) { model.speakerProfile = $0 }
                 if let c = model.dynamicContent, model.speakerProfile == .dynamic {
-                    Label(L("Detected: %@", L(c.kind.rawValue)), systemImage: "waveform.badge.magnifyingglass")
-                        .font(.caption).foregroundStyle(.secondary)
+                    Text(L("Detected: %@", L(c.kind.rawValue))).font(.caption).foregroundStyle(.secondary)
                 }
                 // Only problems are shown; a running tuning needs no status line.
                 if !model.speakerStatus.isRunning {
@@ -237,101 +217,68 @@ struct ToolboxView: View {
                             NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AudioCapture")!)
                         }
                     }
+                    .buttonStyle(PanelPillButtonStyle())
                 }
             }
-        } title: { sectionTitle("Sound", "hifispeaker.2") }
+        }
     }
 
     private func statusColor(_ s: SpeakerEQStatus) -> Color {
         switch s {
-        case .running: return .secondary
-        case .waiting, .off: return .secondary
+        case .running, .waiting, .off: return .secondary
         case .failed, .unsupported, .needsPermission: return .orange
         }
     }
 
-    private var keyboardSection: some View {
-        card {
-            toggle("Fn lock", "Use F1–F12 without holding Fn", model.state.fnLock, model.setFnLock,
-                   note: "Use F1–F12 without holding Fn")
-            if let level = model.state.keyboardBacklight, !model.state.keyboardBacklightLevels.isEmpty {
-                Picker("Backlight", selection: Binding(get: { level }, set: model.setBacklight)) {
-                    ForEach(model.state.keyboardBacklightLevels) { Text($0.title).tag($0) }
+    private var keyboardCard: some View {
+        PanelCard {
+            if let v = model.state.fnLock {
+                PanelRow(title: "Fn lock", subtitle: "Use F1–F12 without holding Fn", symbol: "keyboard.fill", color: .blue) {
+                    Toggle("", isOn: Binding(get: { v }, set: model.setFnLock)).labelsHidden().toggleStyle(.switch)
                 }
-                .pickerStyle(.segmented)
             }
-        } title: { sectionTitle("Keyboard", "keyboard") }
+            if let level = model.state.keyboardBacklight, !model.state.keyboardBacklightLevels.isEmpty {
+                PanelDivider()
+                PanelRow(title: "Backlight", symbol: "light.max", color: .indigo, bold: false) {
+                    Picker("", selection: Binding(get: { level }, set: model.setBacklight)) {
+                        ForEach(model.state.keyboardBacklightLevels) { Text($0.title).tag($0) }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                    .fixedSize()
+                }
+            }
+        }
     }
 
+    /// Drivers (with its label) on the left, where it used to be; Settings and Quit as round
+    /// icon buttons on the right.
     private var footer: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                // Short labels kept at their natural width so they never truncate.
-                Button {
-                    // Close the menu bar panel first so it doesn't sit on top of the Drivers window.
-                    // (`dismiss` does not close a MenuBarExtra panel; closing its window does, and
-                    // clicking the menu bar icon opens it again as usual.)
-                    NSApp.windows.first { $0.className.contains("MenuBarExtra") }?.close()
-                    openWindow(id: "drivers")
-                    NSApp.activate(ignoringOtherApps: true)
-                } label: { Text("Drivers").fixedSize() }
-                .tileButtonStyle()
-                OpenSettingsButton().tileButtonStyle()
-                Spacer()
-                Button { NSApplication.shared.terminate(nil) } label: { Text("Quit").fixedSize() }
-                    .tileButtonStyle()
+        HStack(spacing: 8) {
+            Button {
+                // Close the menu bar panel first so it doesn't sit on top of the Drivers window.
+                // (`dismiss` does not close a MenuBarExtra panel; closing its window does, and
+                // clicking the menu bar icon opens it again as usual.)
+                NSApp.windows.first { $0.className.contains("MenuBarExtra") }?.close()
+                openWindow(id: "drivers")
+                NSApp.activate(ignoringOtherApps: true)
+            } label: {
+                Label("Drivers", systemImage: "wrench.and.screwdriver").fixedSize()
             }
+            .buttonStyle(PanelCapsuleButtonStyle())
+            Spacer(minLength: 8)
+            Group {
+                OpenSettingsButton(iconOnly: true)
+                Button { NSApplication.shared.terminate(nil) } label: { Image(systemName: "power") }
+                    .help(L("Quit"))
+                    .accessibilityLabel(Text("Quit"))
+            }
+            .buttonStyle(PanelCircleButtonStyle())
         }
-        .font(.callout)
-    }
-
-    // MARK: Helpers
-
-    private func card<Content: View, Title: View>(@ViewBuilder _ content: () -> Content,
-                                                 @ViewBuilder title: () -> Title) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            title()
-            content()
-        }
-        .padding(10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .contentCard(minRadius: 10)   // content layer: plain fill, not glass
-    }
-
-    private var unsupported: some View {
-        Text("Not available").font(.caption).foregroundStyle(.secondary)
-    }
-
-    private func sectionTitle(_ title: LocalizedStringKey, _ symbol: String) -> some View {
-        Label(title, systemImage: symbol).font(.subheadline.weight(.semibold))
+        .padding(.horizontal, 4)
     }
 
     private func rpm(_ v: Int) -> String {
         v == 0 ? L("Off") : v.formatted(.number.grouping(.automatic)) + " rpm"
-    }
-
-    private func stat(_ title: LocalizedStringKey, _ value: String?) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(value ?? "—").font(.system(.body, design: .rounded).weight(.semibold))
-            Text(title).font(.caption2).foregroundStyle(.secondary)
-        }
-    }
-
-    @ViewBuilder
-    /// A switch with its title and, where it matters (a side effect, why it's unavailable), one
-    /// short `note` line. The longer explanation is a tooltip.
-    private func toggle(_ title: LocalizedStringKey, _ help: LocalizedStringKey, _ value: Bool?,
-                        _ set: @escaping (Bool) -> Void, note: LocalizedStringKey? = nil) -> some View {
-        if let v = value {
-            Toggle(isOn: Binding(get: { v }, set: set)) {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(title)
-                    if let note { Text(note).font(.caption2).foregroundStyle(.secondary) }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .toggleStyle(.switch)
-            .help(Text(help))
-        }
     }
 }

@@ -233,3 +233,14 @@
 "Charges USB devices during sleep" = "睡眠时继续为 USB 设备充电";
 "On · function keys" = "开 · 功能键";
 "Off · media keys" = "关 · 媒体键";
+"Not mounted" = "未装载";
+"Nothing yet." = "暂无记录。";
+"Copy %@" = "复制 %@";
+"Detected" = "识别为";
+"Discharging" = "正在放电";
+"Startup and updates." = "启动与更新。";
+"Mute and screenshot keys." = "静音键与截图键。";
+"Battery health and charging." = "电池健康与充电。";
+"Panel appearance" = "面板外观";
+"Dark" = "深色";
+"Light" = "浅色";

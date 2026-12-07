@@ -34,8 +34,8 @@ every 6 hours; when there's a newer release the panel's top-right corner says *U
 and a **Software Update** dialog opens with the release notes (*Later* waits until the next
 launch). *Update* downloads the release DMG and its `.sha256`, checks the hash, checks the app
 inside (bundle id, version, a valid signature with the app's designated requirement), swaps it in
-place (the old copy goes to the Trash) and restarts. Click the version in the top-right corner to
-check by hand. Kext updates are not installed automatically: copy the new kext to your EFI.
+place (the old copy goes to the Trash) and restarts. To check by hand, use *Check for Updates…* in
+Settings → General. Kext updates are not installed automatically: copy the new kext to your EFI.
 The checks catch a broken or wrong download; trust is GitHub + HTTPS, as with a manual download.
 
 ## Manual kext install
@@ -233,3 +233,29 @@ tbctl speakers-install <EFI> [SimpleHDA.kext]
   off before turning the other on, as Vantage does.
 - Power modes do not unlock anything beyond what Vantage offers.
 - Not affiliated with Lenovo. Use at your own risk.
+
+## Panel and hotkey popups (2.0.0)
+
+**Panel.** The menu bar panel keeps the controls used day to day (power mode, sound, keyboard);
+battery and the other set-once options are in Settings (⌘,). Its look follows Apple's Liquid Glass
+guidelines and takes ideas from [QuotaView](https://github.com/Duoasa/QuotaView)'s island panel
+(design reference only, no code): the system panel glass under a progressive tint (solid over the
+top third, then easing to a light veil, so the bottom is nearly clear glass), translucent cards,
+outlined option tiles with a selection mark, and round footer buttons. Settings → General →
+*Panel appearance* picks Dark, Light or Auto. Glass is never stacked on glass: glass can't sample
+other glass, so a glass button on the glass panel would render flat.
+
+**Hotkey popups.** Fn+Space and Fn+Esc are handled by the keyboard controller itself, so the app
+polls their result (KBLC level and the HALS Fn-lock bit, twice a second) and shows a popup when it
+changes; changes made from the panel don't pop up. F4 shows the microphone state after the toggle.
+A power-mode change made elsewhere shows too. The popup is an `NSGlassEffectView` in a borderless,
+non-activating panel below the menu bar's right end, modelled on macOS 26's volume popup: private
+glass variant 11 (falls back to plain clear glass if a later macOS drops it) plus a faded blur, one
+tick per level. It ignores clicks, never takes focus, and respects Reduce Motion.
+
+**Fn+Q (not active yet).** Fn+Q sends no scancode and no WMI key event; the DSDT points to EC query
+`_Q44`, which sets `EC0.WEID = 0xF4` and notifies VPC0. Kext 1.3.0 (source in this repo, not yet in
+a release) records VPC0 notifications with the WEID and GameZone WMI events (recorded only; it never
+calls `GZFD._WED`, which can change power settings by itself), and the app cycles the power mode on
+WEID 0xF4. Releases ship kext 1.2.0 until 1.3.0 is tested; `tbctl keys` prints all event kinds.
+
