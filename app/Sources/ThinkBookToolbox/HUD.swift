@@ -77,6 +77,7 @@ final class HUD {
         let host = NSHostingView(rootView: HUDView(model: model))
         host.frame = p.contentLayoutRect
         host.autoresizingMask = [.width, .height]
+        #if compiler(>=6.2)
         if #available(macOS 26.0, *) {
             // AppKit's Liquid Glass view. (SwiftUI's glassEffect inside a borderless panel that
             // never becomes key renders flat.) Glass variant 11, a private setting, is close to the
@@ -108,6 +109,9 @@ final class HUD {
         } else {
             p.contentView = host
         }
+        #else
+        p.contentView = host
+        #endif
         p.appearance = NSAppearance(named: .darkAqua)   // white text and icons, like the system's
         return p
     }
@@ -213,11 +217,15 @@ private extension View {
     @ViewBuilder
     func hudGlass() -> some View {
         // macOS 26: the panel's NSGlassEffectView is the background.
+        #if compiler(>=6.2)
         if #available(macOS 26.0, *) {
             self
         } else {
             background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: hudCornerRadius, style: .continuous))
         }
+        #else
+        background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: hudCornerRadius, style: .continuous))
+        #endif
     }
 }
 

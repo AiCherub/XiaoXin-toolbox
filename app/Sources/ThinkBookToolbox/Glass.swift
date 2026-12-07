@@ -9,11 +9,15 @@ extension View {
     /// before. For buttons in ordinary windows.
     @ViewBuilder
     func glassButtonStyle(prominent: Bool = false) -> some View {
+        #if compiler(>=6.2)
         if #available(macOS 26.0, *) {
             if prominent { buttonStyle(.glassProminent) } else { buttonStyle(.glass) }
         } else {
             if prominent { buttonStyle(.borderedProminent) } else { buttonStyle(.bordered) }
         }
+        #else
+        if prominent { buttonStyle(.borderedProminent) } else { buttonStyle(.bordered) }
+        #endif
     }
 
     /// Round bordered buttons (macOS 14+; rounded rectangles before).

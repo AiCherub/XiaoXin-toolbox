@@ -71,7 +71,9 @@ struct PanelGlassBackground: View {
             if #available(macOS 26.0, *), !reduceTransparency {
                 shape.fill(Self.gradient(scheme))
             } else {
-                shape.fill(scheme == .dark ? Color(white: 0.08).opacity(0.97) : Color(white: 0.96).opacity(0.97))
+                // On macOS 13–15, MenuBarExtra clips its window to a smaller native corner radius.
+                // Filling a full Rectangle avoids leaving translucent gaps at the four corners.
+                Rectangle().fill(scheme == .dark ? Color(white: 0.08).opacity(0.97) : Color(white: 0.96).opacity(0.97))
             }
         }
         .ignoresSafeArea()
