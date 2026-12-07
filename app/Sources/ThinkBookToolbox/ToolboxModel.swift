@@ -20,11 +20,25 @@ final class ToolboxModel: ObservableObject {
     }
     @Published var launchAtLogin: Bool = SMAppService.mainApp.status == .enabled
 
+    @Published private(set) var shortcuts: [ShortcutAction: ShortcutBinding] = [:]
+    @Published private(set) var failedShortcuts: Set<ShortcutAction> = []
+    @Published private(set) var hardwareHotkeyDriverLoaded = false
+    @Published private(set) var touchpadDisabled = false
+    @Published private(set) var airplaneModeOn = false
+    @Published var shortcutNotice: String?
+
+    /// When non-nil (during Settings shortcut recording), captures hardware VPC/WMI events instead of executing them.
+    var onHardwareEventForRecorder: ((ShortcutBinding) -> Bool)?
+
     private var device: ThinkBook?
     private var timer: Timer?
     private var muteSync: MuteSync?
     private var hotkeyTimer: Timer?
     private var vpcEvents: KextEventListener?
+    private var vpcBitEvents: KextEventListener?
+    private var specialKeyEvents: KextEventListener?
+    private let hotKeyCenter = GlobalHotKeyCenter()
+    private let airplane = AirplaneModeController()
     /// Firmware event id (EC0.WEID) the VPC device reports for Fn+Q (EC query _Q44).
     static let fnQEvent: UInt32 = 0xF4
     @Published private(set) var muteLightsAvailable = false
@@ -53,6 +67,7 @@ final class ToolboxModel: ObservableObject {
             Task { @MainActor in self?.refresh() }
         }
         startHotkeyPopups()
+        startCustomShortcuts()
 
         speakerProfile = SpeakerProfile(rawValue: UserDefaults.standard.string(forKey: "speakerProfile") ?? "") ?? .dynamic
         // The short-lived per-app Auto mode was folded into the adaptive Dynamic mode.
@@ -229,6 +244,162 @@ final class ToolboxModel: ObservableObject {
         vpcEvents = KextEventListener(.vpc) { [weak self] weid in
             Task { @MainActor in self?.handleVPCEvent(weid) }
         }
+        vpcBitEvents = KextEventListener(.vpcBit) { [weak self] packed in
+            Task { @MainActor in self?.handleVPCBitEvent(packed) }
+        }
+        specialKeyEvents = KextEventListener(.specialKey) { [weak self] code in
+            Task { @MainActor in self?.handleSpecialKeyEvent(code) }
+        }
+        hardwareHotkeyDriverLoaded = (vpcBitEvents != nil || specialKeyEvents != nil)
+    }
+
+    // MARK: Unified customizable shortcuts
+
+    private func startCustomShortcuts() {
+        shortcuts = ShortcutStore.load()
+        hotKeyCenter.onTrigger = { [weak self] action in
+            Task { @MainActor in self?.performShortcutAction(action) }
+        }
+        applyShortcuts()
+        airplaneModeOn = airplane.isOn
+        airplane.refreshStateAsync { [weak self] on in
+            Task { @MainActor in self?.airplaneModeOn = on }
+        }
+    }
+
+    private func applyShortcuts() {
+        var effective = shortcuts
+        // Preserve ThinkBook 16p Gen 4's SSDT-PS2K-MicMute (F4 -> F20) out of the box when no
+        // custom mic-mute shortcut is configured and another action hasn't claimed F20.
+        if syncMuteKeys,
+           effective[.toggleMicMute] == nil,
+           !effective.values.contains(.legacyMicMuteF20) {
+            effective[.toggleMicMute] = .legacyMicMuteF20
+        }
+        hotKeyCenter.apply(effective)
+        failedShortcuts = hotKeyCenter.failedActions.filter { shortcuts[$0] != nil }
+    }
+
+    func setShortcutRecording(_ recording: Bool) {
+        hotKeyCenter.isSuspended = recording
+        if !recording {
+            failedShortcuts = hotKeyCenter.failedActions.filter { shortcuts[$0] != nil }
+        }
+    }
+
+    func setShortcut(_ binding: ShortcutBinding?, for action: ShortcutAction) {
+        shortcutNotice = nil
+        if let binding {
+            if let existing = shortcuts.first(where: { $0.key != action && $0.value == binding })?.key {
+                shortcuts.removeValue(forKey: existing)
+                shortcutNotice = L("Moved %@ from %@ to %@", binding.displayString, existing.title, action.title)
+            }
+            shortcuts[action] = binding
+        } else {
+            shortcuts.removeValue(forKey: action)
+        }
+        ShortcutStore.save(shortcuts)
+        applyShortcuts()
+    }
+
+    func clearAllShortcuts() {
+        shortcuts.removeAll()
+        shortcutNotice = nil
+        ShortcutStore.save(shortcuts)
+        applyShortcuts()
+    }
+
+    /// Populates standard Lenovo IdeaPad/XiaoXin/ThinkBook VPC2004 hardware hotkeys for any unset actions.
+    func loadLenovoHardwareDefaults() {
+        for (action, binding) in ShortcutBinding.lenovoVPCDefaults {
+            if shortcuts[action] == nil && !shortcuts.values.contains(binding) {
+                shortcuts[action] = binding
+            }
+        }
+        shortcutNotice = L("Loaded standard Lenovo VPC hardware shortcuts.")
+        ShortcutStore.save(shortcuts)
+        applyShortcuts()
+    }
+
+    func flipTouchpadState() {
+        touchpadDisabled.toggle()
+    }
+
+    func cyclePerformanceMode() {
+        if state.performanceMode == nil { refresh() }
+        guard let current = state.performanceMode else { return }
+        let all = PerformanceMode.allCases
+        let next = all[((all.firstIndex(of: current) ?? 0) + 1) % all.count]
+        setPerformance(next)
+        HUD.shared.show(.power(next))
+    }
+
+    func performShortcutAction(_ action: ShortcutAction) {
+        switch action {
+        case .cyclePowerMode:
+            cyclePerformanceMode()
+
+        case .toggleMicMute:
+            AudioMute.toggle(input: true)
+            muteSync?.reassert()
+            if let muted = AudioMute.isMuted(input: true) {
+                HUD.shared.show(.mic(muted: muted))
+            }
+
+        case .touchpadNotice:
+            touchpadDisabled.toggle()
+            HUD.shared.show(.touchpad(disabled: touchpadDisabled))
+
+        case .airplaneMode:
+            let nextOn = airplane.toggle { [weak self] finalOn in
+                Task { @MainActor in self?.airplaneModeOn = finalOn }
+            }
+            airplaneModeOn = nextOn
+            HUD.shared.show(.airplaneMode(on: nextOn))
+
+        case .openSettings:
+            SystemActions.openSystemSettings()
+
+        case .lockScreen:
+            SystemActions.lockScreen()
+
+        case .screenMirroring:
+            if !SystemActions.openControlCenterScreenMirroring() {
+                HUD.shared.show(.accessibilityNeeded(title: action.title))
+            }
+
+        case .toggleToolboxPanel:
+            togglePanel()
+        }
+    }
+
+    func togglePanel() {
+        if let extraWindow = NSApp.windows.first(where: { $0.className.contains("MenuBarExtra") && $0.isVisible }) {
+            extraWindow.close()
+            return
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        if let button = Self.findStatusBarButton() {
+            button.performClick(nil)
+        }
+    }
+
+    private static func findStatusBarButton() -> NSStatusBarButton? {
+        for w in NSApp.windows where w.className.contains("NSStatusBarWindow") {
+            if let btn = findSubview(ofType: NSStatusBarButton.self, in: w.contentView) {
+                return btn
+            }
+        }
+        return nil
+    }
+
+    private static func findSubview<T: NSView>(ofType type: T.Type, in view: NSView?) -> T? {
+        guard let view else { return nil }
+        if let match = view as? T { return match }
+        for sub in view.subviews {
+            if let found = findSubview(ofType: type, in: sub) { return found }
+        }
+        return nil
     }
 
     private func updateState(_ new: ToolboxState) {
@@ -242,13 +413,52 @@ final class ToolboxModel: ObservableObject {
         if let m = new.performanceMode, let was = old.performanceMode, m != was { HUD.shared.show(.power(m)) }
     }
 
-    /// Fn+Q cycles the power mode, as Vantage does on Windows.
+    /// Hardware VPC event (e.g. Fn+Q -> WEID 0xF4). Supports recorder capture, custom bindings,
+    /// and the default Fn+Q power-mode cycle.
     private func handleVPCEvent(_ weid: UInt32) {
-        guard weid == Self.fnQEvent, let current = state.performanceMode else { return }
-        let all = PerformanceMode.allCases
-        let next = all[((all.firstIndex(of: current) ?? 0) + 1) % all.count]
-        setPerformance(next)
-        HUD.shared.show(.power(next))
+        let binding = ShortcutBinding.vpcEvent(code: weid)
+        if let capture = onHardwareEventForRecorder, capture(binding) { return }
+        if let action = shortcuts.first(where: { $0.value == binding })?.key {
+            performShortcutAction(action)
+            return
+        }
+        if weid == Self.fnQEvent {
+            cyclePerformanceMode()
+        }
+    }
+
+    /// Hardware IdeaPad/ThinkBook VPC bitmask event (from VPCR/VPCW).
+    private func handleVPCBitEvent(_ packed: UInt32) {
+        let parsed = ShortcutBinding.fromVPCBit(packed: packed)
+        // Ignore AC/brightness/backlight bits (1, 4, 12) so they don't hijack shortcut recording.
+        if parsed.bit == 1 || parsed.bit == 4 || parsed.bit == 12 { return }
+
+        if let capture = onHardwareEventForRecorder, capture(parsed.binding) { return }
+
+        if let action = shortcuts.first(where: { $0.value.matchesVPCBit(bit: parsed.bit, data: parsed.data) })?.key {
+            if action == .touchpadNotice && parsed.bit == 5 {
+                // Bit 5 carries real hardware touchpad state: 0 = disabled, 1 = enabled.
+                touchpadDisabled = (parsed.data == 0)
+                HUD.shared.show(.touchpad(disabled: touchpadDisabled))
+            } else {
+                performShortcutAction(action)
+            }
+            return
+        }
+
+        // Default Fn+Q fallback when user hasn't bound a custom shortcut for cyclePowerMode.
+        if parsed.bit == 0 && (parsed.data == 0x01 || parsed.data == 0x40) && shortcuts[.cyclePowerMode] == nil {
+            cyclePerformanceMode()
+        }
+    }
+
+    /// Hardware WMIU/WMIL special-key event (`_WED`). Supports recorder capture and custom bindings.
+    private func handleSpecialKeyEvent(_ code: UInt32) {
+        let binding = ShortcutBinding.specialKey(code: code)
+        if let capture = onHardwareEventForRecorder, capture(binding) { return }
+        if let action = shortcuts.first(where: { $0.value == binding })?.key {
+            performShortcutAction(action)
+        }
     }
 
     private func run(_ action: (ThinkBook) throws -> Void) {
@@ -273,14 +483,14 @@ final class ToolboxModel: ObservableObject {
         run { try $0.setPerformanceMode(mode) }
     }
 
-    /// Mute keys (F1/F4) and their lights follow macOS's speaker and microphone mute.
+    /// Mute keys (F1/F4) lights follow macOS's speaker and microphone mute.
     private func updateMuteSync() {
         muteSync?.stop(); muteSync = nil
+        applyShortcuts()
         guard let d = device else { muteLightsAvailable = false; return }
         let sync = MuteSync(vpc: d.vpc)
         muteLightsAvailable = sync.available
         guard syncMuteKeys, sync.available else { return }
-        sync.onMicToggle = { muted in Task { @MainActor in HUD.shared.show(.mic(muted: muted)) } }
         sync.start()
         muteSync = sync
     }

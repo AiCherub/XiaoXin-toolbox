@@ -14,7 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             snapshot(DriversView(), size: NSSize(width: 640, height: 900), to: args[i + 1]); return
         }
         if let i = args.firstIndex(of: "--snapshot-settings"), i + 1 < args.count {
-            snapshot(SettingsView().environmentObject(ToolboxModel()), size: NSSize(width: 460, height: 420), to: args[i + 1]); return
+            snapshot(SettingsView().environmentObject(ToolboxModel()), size: NSSize(width: 540, height: 560), to: args[i + 1]); return
         }
         if let i = args.firstIndex(of: "--snapshot-menu"), i + 1 < args.count {
             snapshot(ToolboxView().environmentObject(ToolboxModel()), size: NSSize(width: 340, height: 900), to: args[i + 1]); return

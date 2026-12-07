@@ -48,6 +48,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 	<key>CFBundleShortVersionString</key><string>2.0.0</string>
 	<key>CFBundleVersion</key><string>19</string>
 	<key>NSAudioCaptureUsageDescription</key><string>Speaker tuning passes system audio through the ThinkBook speaker EQ before it reaches the built-in speakers. Nothing is recorded or saved.</string>
+	<key>NSBluetoothAlwaysUsageDescription</key><string>Airplane mode toggles Bluetooth together with Wi-Fi.</string>
 	<key>LSMinimumSystemVersion</key><string>13.0</string>
 	<key>LSUIElement</key><true/>
 </dict>

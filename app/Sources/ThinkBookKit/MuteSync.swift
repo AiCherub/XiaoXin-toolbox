@@ -1,14 +1,10 @@
 import Foundation
 import CoreAudio
 import IOKit
-import Carbon.HIToolbox
 
-// Keeps the F1 (speaker mute) and F4 (mic mute) key lights in step with macOS, and makes F4 work.
+// Keeps the F1 (speaker mute) and F4 (mic mute) key lights in step with macOS, and listens for
+// firmware hotkey events from ThinkBookVPC.kext.
 //
-// On the ThinkBook 16p Gen 4 both keys arrive as PS/2 scancodes (checked with VoodooPS2's
-// LogScanCodes): F1 = e020, the standard mute key macOS already handles; F4 = e057, which
-// VoodooPS2 passes on as a non-existent key. acpi/SSDT-PS2K-MicMute.aml remaps e057 to F20, and
-// this file catches F20 as a global hotkey (no Accessibility permission needed).
 // The keyboard controller flips each light by itself on every press without knowing macOS's
 // state, so the lights are set from macOS's real mute state through WMIU.WMSK
 // (1/2 mic on/off, 4/5 speaker on/off) and set again just after any key press.
@@ -90,35 +86,6 @@ public enum AudioMute {
         var a = address(kAudioDevicePropertyVolumeScalar, input: input, element: el)
         var value = v
         AudioObjectSetPropertyData(dev, &a, 0, nil, UInt32(MemoryLayout<Float32>.size), &value)
-    }
-}
-
-// MARK: - F20 hotkey (the remapped mic-mute key)
-
-public final class MicMuteHotKey {
-    private var ref: EventHotKeyRef?
-    private var handlerRef: EventHandlerRef?
-    private let action: () -> Void
-
-    public init?(action: @escaping () -> Void) {
-        self.action = action
-        var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-        let me = Unmanaged.passUnretained(self).toOpaque()
-        guard InstallEventHandler(GetApplicationEventTarget(), { _, _, user in
-            guard let user else { return noErr }
-            Unmanaged<MicMuteHotKey>.fromOpaque(user).takeUnretainedValue().action()
-            return noErr
-        }, 1, &spec, me, &handlerRef) == noErr else { return nil }
-        let id = EventHotKeyID(signature: OSType(0x5442_4D4D) /* 'TBMM' */, id: 1)
-        guard RegisterEventHotKey(UInt32(kVK_F20), 0, id, GetApplicationEventTarget(), 0, &ref) == noErr else {
-            if let handlerRef { RemoveEventHandler(handlerRef) }
-            return nil
-        }
-    }
-
-    deinit {
-        if let ref { UnregisterEventHotKey(ref) }
-        if let handlerRef { RemoveEventHandler(handlerRef) }
     }
 }
 
@@ -209,15 +176,12 @@ public final class KextEventListener {
 public final class MuteSync {
     private let vpc: VPCConnection
     private var keys: KextEventListener?
-    private var micKey: MicMuteHotKey?
     private var timer: Timer?
     private var ticks = 0
     private var lastSpeaker: Bool?
     private var lastMic: Bool?
     public private(set) var lastKey: UInt32?
     public var onKey: ((UInt32) -> Void)?
-    /// Called after the F4 key toggles the microphone, with the new mute state.
-    public var onMicToggle: ((Bool) -> Void)?
 
     public var available: Bool { vpc.has(.WMSK) }
     public var keysAvailable: Bool { keys != nil }
@@ -229,11 +193,6 @@ public final class MuteSync {
     public func start() {
         guard available else { return }
         keys = KextEventListener(.specialKey) { [weak self] code in self?.handleKey(code) }
-        micKey = MicMuteHotKey { [weak self] in
-            AudioMute.toggle(input: true)
-            self?.reassert()
-            if let m = AudioMute.isMuted(input: true) { self?.onMicToggle?(m) }
-        }
         reassert()
         // Polling is cheap and also catches the F1 key, default-device switches, volume-to-zero,
         // other apps muting, etc. Every 2 s the lights are re-sent even without a change, which
@@ -246,15 +205,13 @@ public final class MuteSync {
         }
     }
 
-    public var micKeyAvailable: Bool { micKey != nil }
-
     public func stop() {
-        timer?.invalidate(); timer = nil; keys = nil; micKey = nil
+        timer?.invalidate(); timer = nil; keys = nil
     }
 
     /// Re-send both lights now and again shortly after, since the controller flips its light
     /// on key release as well as on press.
-    func reassert() {
+    public func reassert() {
         lastSpeaker = nil; lastMic = nil; sync()
         for delay in [0.15, 0.4] {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in

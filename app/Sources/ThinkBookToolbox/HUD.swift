@@ -255,6 +255,23 @@ extension HUDContent {
                    row: .state(symbol: muted ? "mic.slash.fill" : "mic.fill", text: muted ? L("Muted") : L("On")))
     }
 
+    static func touchpad(disabled: Bool) -> HUDContent {
+        HUDContent(title: L("Touchpad"),
+                   row: .state(symbol: disabled ? "hand.raised.slash.fill" : "hand.tap.fill",
+                               text: disabled ? L("Disabled") : L("Enabled")))
+    }
+
+    static func airplaneMode(on: Bool) -> HUDContent {
+        HUDContent(title: L("Airplane mode"),
+                   row: .state(symbol: "airplane",
+                               text: on ? L("On") : L("Off")))
+    }
+
+    static func accessibilityNeeded(title: String) -> HUDContent {
+        HUDContent(title: title,
+                   row: .state(symbol: "exclamationmark.triangle.fill", text: L("Needs Accessibility permission")))
+    }
+
     static func power(_ mode: PerformanceMode) -> HUDContent {
         let all = PerformanceMode.allCases
         let i = Double((all.firstIndex(of: mode) ?? 0) + 1)

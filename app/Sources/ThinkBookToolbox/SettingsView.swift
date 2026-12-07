@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import Carbon.HIToolbox
 import ThinkBookKit
 
 // The app's Settings window (⌘, / "Settings…"). Per Apple's HIG, general and rarely changed
@@ -11,10 +12,11 @@ struct SettingsView: View {
     var body: some View {
         TabView {
             GeneralSettings().tabItem { Label("General", systemImage: "gearshape") }
+            ShortcutsSettings().tabItem { Label("Shortcuts", systemImage: "command") }
             KeyboardSettings().tabItem { Label("Keyboard", systemImage: "keyboard") }
             PowerSettings().tabItem { Label("Battery", systemImage: "battery.75percent") }
         }
-        .frame(width: 460)
+        .frame(width: 540)
         .environmentObject(model)
     }
 }
@@ -49,6 +51,292 @@ private struct GeneralSettings: View {
         }
         .formStyle(.grouped)
         .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+@MainActor
+private final class ShortcutRecorder: ObservableObject {
+    @Published private(set) var activeAction: ShortcutAction?
+    @Published private(set) var liveModifiers = ""
+
+    private var eventMonitor: Any?
+    private var resignObserver: NSObjectProtocol?
+
+    func toggle(action: ShortcutAction, model: ToolboxModel) {
+        if activeAction == action {
+            stop(model: model)
+        } else {
+            start(action: action, model: model)
+        }
+    }
+
+    func start(action: ShortcutAction, model: ToolboxModel) {
+        stop(model: model)
+        activeAction = action
+        liveModifiers = ""
+        model.setShortcutRecording(true)
+
+        model.onHardwareEventForRecorder = { [weak self, weak model] binding in
+            guard let self, let model, let current = self.activeAction else { return false }
+            model.setShortcut(binding, for: current)
+            self.stop(model: model)
+            return true
+        }
+
+        eventMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged, .systemDefined]) { [weak self, weak model] event in
+            guard let self, let model, let current = self.activeAction else { return event }
+            switch event.type {
+            case .flagsChanged:
+                self.liveModifiers = ShortcutBinding.modifierSymbols(from: event.modifierFlags)
+                return event
+
+            case .keyDown:
+                let mods = ShortcutBinding.carbonModifiers(from: event.modifierFlags)
+                let code = event.keyCode
+                // Bare Esc cancels recording without modifying the current binding.
+                if code == UInt16(kVK_Escape) && mods == 0 {
+                    self.stop(model: model)
+                    return nil
+                }
+                model.setShortcut(.key(keyCode: code, modifiers: mods), for: current)
+                self.stop(model: model)
+                return nil
+
+            case .systemDefined:
+                if let parsed = ShortcutBinding.parseSystemDefined(event), parsed.isDown {
+                    model.setShortcut(.mediaKey(keyType: parsed.keyType), for: current)
+                    self.stop(model: model)
+                    return nil
+                }
+                return event
+
+            default:
+                return event
+            }
+        }
+
+        resignObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.didResignKeyNotification, object: NSApp.keyWindow, queue: .main
+        ) { [weak self, weak model] _ in
+            Task { @MainActor in
+                guard let self, let model, self.activeAction != nil else { return }
+                self.stop(model: model)
+            }
+        }
+    }
+
+    func stop(model: ToolboxModel) {
+        if let m = eventMonitor { NSEvent.removeMonitor(m); eventMonitor = nil }
+        if let o = resignObserver { NotificationCenter.default.removeObserver(o); resignObserver = nil }
+        model.onHardwareEventForRecorder = nil
+        if activeAction != nil {
+            activeAction = nil
+            liveModifiers = ""
+            model.setShortcutRecording(false)
+        }
+    }
+}
+
+private struct ShortcutsSettings: View {
+    @EnvironmentObject var model: ToolboxModel
+    @StateObject private var recorder = ShortcutRecorder()
+    @State private var accessibilityGranted = SystemActions.hasAccessibilityPermission
+
+    var body: some View {
+        Form {
+            Section {
+                ForEach(ShortcutAction.allCases) { action in
+                    ShortcutRow(
+                        action: action,
+                        binding: model.shortcuts[action],
+                        isRecording: recorder.activeAction == action,
+                        liveModifiers: recorder.liveModifiers,
+                        hasRegistrationError: model.failedShortcuts.contains(action),
+                        onRecordTap: { recorder.toggle(action: action, model: model) },
+                        onClear: {
+                            if recorder.activeAction == action {
+                                recorder.stop(model: model)
+                            } else {
+                                model.setShortcut(nil, for: action)
+                            }
+                        }
+                    )
+                }
+            } header: {
+                Text("Custom shortcuts")
+            } footer: {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Click a button and press any single key or key combination. Press Esc to cancel.")
+                    if let notice = model.shortcutNotice {
+                        Text(notice).foregroundStyle(Color.accentColor)
+                    }
+                }
+            }
+
+            Section {
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Hardware hotkey driver")
+                        Text(model.hardwareHotkeyDriverLoaded
+                             ? L("ThinkBookVPC event driver loaded (Fn+Q & hardware top-row keys ready)")
+                             : L("Update ThinkBookVPC.kext in EFI and restart to capture Fn+Q & hardware keys"))
+                            .font(.caption)
+                            .foregroundStyle(model.hardwareHotkeyDriverLoaded ? Color.secondary : Color.orange)
+                    }
+                    Spacer()
+                    Image(systemName: model.hardwareHotkeyDriverLoaded ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                        .foregroundStyle(model.hardwareHotkeyDriverLoaded ? .green : .orange)
+                }
+
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Accessibility (Screen mirroring)")
+                        Text(accessibilityGranted ? L("Granted") : L("Required to open Control Center's Screen Mirroring menu"))
+                            .font(.caption)
+                            .foregroundStyle(accessibilityGranted ? Color.secondary : Color.orange)
+                    }
+                    Spacer()
+                    if !accessibilityGranted {
+                        Button("Grant…") {
+                            _ = SystemActions.requestAccessibilityPermission()
+                            accessibilityGranted = SystemActions.hasAccessibilityPermission
+                        }
+                        .glassButtonStyle()
+                        Button("Open Settings") {
+                            SystemActions.openAccessibilitySettings()
+                        }
+                        .glassButtonStyle()
+                    } else {
+                        Image(systemName: "checkmark.circle.fill")
+                            .foregroundStyle(.green)
+                    }
+                }
+
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Touchpad popup state")
+                        Text(model.touchpadDisabled ? L("Current: Disabled") : L("Current: Enabled"))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("Flip State") {
+                        model.flipTouchpadState()
+                    }
+                    .glassButtonStyle()
+                }
+
+                HStack {
+                    Button("Load Lenovo Defaults") {
+                        recorder.stop(model: model)
+                        model.loadLenovoHardwareDefaults()
+                    }
+                    .glassButtonStyle()
+                    Spacer()
+                    Button("Clear All Shortcuts", role: .destructive) {
+                        recorder.stop(model: model)
+                        model.clearAllShortcuts()
+                    }
+                    .glassButtonStyle()
+                    .disabled(model.shortcuts.isEmpty)
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .frame(height: 520)
+        .onAppear {
+            accessibilityGranted = SystemActions.hasAccessibilityPermission
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            accessibilityGranted = SystemActions.hasAccessibilityPermission
+        }
+        .onDisappear {
+            recorder.stop(model: model)
+        }
+    }
+}
+
+private struct ShortcutRow: View {
+    let action: ShortcutAction
+    let binding: ShortcutBinding?
+    let isRecording: Bool
+    let liveModifiers: String
+    let hasRegistrationError: Bool
+    let onRecordTap: () -> Void
+    let onClear: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            IconBadge(symbol: action.symbol, color: badgeColor(for: action))
+            VStack(alignment: .leading, spacing: 1) {
+                Text(action.title)
+                Text(hasRegistrationError
+                     ? L("Could not register this shortcut (may be reserved by macOS)")
+                     : action.subtitle)
+                    .font(.caption)
+                    .foregroundStyle(hasRegistrationError ? Color.orange : Color.secondary)
+                    .lineLimit(2)
+            }
+            Spacer(minLength: 8)
+            HStack(spacing: 6) {
+                Button(action: onRecordTap) {
+                    Text(buttonLabel)
+                        .font(.system(size: 12, weight: binding != nil || isRecording ? .semibold : .regular))
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .frame(minWidth: 88)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .fill(isRecording
+                                      ? Color.accentColor.opacity(0.18)
+                                      : Color(nsColor: .controlBackgroundColor))
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .strokeBorder(isRecording
+                                              ? Color.accentColor
+                                              : Color(nsColor: .separatorColor),
+                                              lineWidth: isRecording ? 1.5 : 1)
+                        )
+                        .foregroundStyle(isRecording
+                                         ? Color.accentColor
+                                         : (binding != nil ? Color.primary : Color.secondary))
+                }
+                .buttonStyle(.plain)
+
+                Button(action: onClear) {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 14))
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .opacity(binding != nil || isRecording ? 1 : 0)
+                .disabled(binding == nil && !isRecording)
+                .help(isRecording ? L("Cancel") : L("Clear"))
+            }
+        }
+    }
+
+    private var buttonLabel: String {
+        if isRecording {
+            return liveModifiers.isEmpty ? L("Press key…") : "\(liveModifiers)…"
+        }
+        return binding?.displayString ?? L("Record")
+    }
+
+    private func badgeColor(for action: ShortcutAction) -> Color {
+        switch action {
+        case .cyclePowerMode: return .orange
+        case .toggleMicMute: return .red
+        case .touchpadNotice: return .indigo
+        case .airplaneMode: return .cyan
+        case .openSettings: return .gray
+        case .lockScreen: return .purple
+        case .screenMirroring: return .teal
+        case .toggleToolboxPanel: return .yellow
+        }
     }
 }
 
