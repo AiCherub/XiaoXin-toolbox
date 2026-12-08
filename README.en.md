@@ -1,97 +1,101 @@
-# ThinkBook Toolbox for macOS
+# XiaoXin Toolbox for macOS
 
 **English** | [简体中文](README.md)
 
-A Lenovo Vantage replacement for the **ThinkBook 16p G4 IRH (21J8)** running macOS Tahoe
-through OpenCore. It lives in the menu bar.
+A menu bar Lenovo Vantage replacement for **Lenovo XiaoXin Pro 13 2019 / 2020 (Intel IML)** running macOS through OpenCore.
 
-> [!CAUTION]
-> **Using the NullMoth (1401) NVIDIA driver?** As of December 2026, users in Chinese Hackintosh
-> communities report that it may have damaged some RTX 30–50 series GPUs. The suspected cause is
-> the GPU firmware (GSP) taking over power management. This is **not confirmed**, but until it is
-> resolved, use that driver at your own risk, avoid heavy GPU loads in macOS, and keep an eye on
-> the GPU temperature in the toolbox's Power mode section. ThinkBook Toolbox itself does not
-> install or need that driver.
+> [!NOTE]
+> This project is modified from [pandariayu/thinkbook-toolbox](https://github.com/pandariayu/thinkbook-toolbox). The original repository link and architecture are preserved, with added hardware hotkey event support for Lenovo XiaoXin Pro 13 2019 / 2020 (Intel IML), unified customizable shortcuts, and macOS 15 compatibility fixes.
+
+## What's New in This Fork
+
+- **Unified customizable shortcuts (Settings → Shortcuts):** Record single keys, modifier combos, media keys, or Lenovo VPC / WMI hardware events—plus a one-click **Load Lenovo Defaults** helper—for 8 actions:
+  - **Cycle power mode (`Fn+Q`):** Cycle through Battery Saving, Intelligent Cooling, and Extreme Performance
+  - **Microphone mute:** Toggle mic mute with an on-screen HUD popup
+  - **Touchpad popup:** Show enabled/disabled touchpad HUD popup using real hardware state
+  - **Airplane mode:** Toggle Wi-Fi and Bluetooth together with a HUD popup
+  - **Open System Settings:** Launch macOS System Settings
+  - **Lock screen:** Lock the screen immediately
+  - **Screen mirroring:** Open Control Center's Screen Mirroring menu directly
+  - **Open ThinkBook Toolbox:** Show or hide the menu bar panel (great for the Star / Super key)
+- **`ThinkBookVPC.kext` enhancements** (referencing [zhen-zen/YogaSMC](https://github.com/zhen-zen/YogaSMC)):
+  - Support XiaoXin Pro 13 (IML) `VPC0` `VPCR`/`VPCW` 16-bit event bitmasks and `WMIL` (`_UID = "LSK"`) hotkey events, with automatic parent EC lookup (`H_EC` / `PNP0C09`)
+  - Publish event counters in `start()` so user-space listeners match immediately at launch
+- **macOS 15 / Xcode 16 build & UI fixes:**
+  - Guard macOS 26 SDK Liquid Glass APIs with `#if compiler(>=6.2)` so builds succeed on Xcode 16 / Swift 6.1 while keeping full Liquid Glass on Xcode 26 / macOS 26
+  - Fix translucent corner gaps around the menu bar panel on macOS 13–15
 
 ## Features
 
-- **Battery** (in Settings): conservation mode (stops at about 80%), rapid charge, always-on USB, plus charge, health, cycles and temperature
-- **Power mode:** Battery Saving / Intelligent Cooling / Extreme Performance, with CPU and GPU temperature and both fan speeds
-- **Sound:** speaker tuning that rebuilds Lenovo's Dolby speaker settings, with Movie, Music, Game and Voice modes an adaptive Dynamic mode that hears whether you're playing speech or music, and a wider soundstage in Dynamic and Movie
-- **Keyboard:** Fn lock, backlight, working F1/F4 mute keys and lights, F10 / PrtSc screenshot keys
-- **Hotkey popups:** a Liquid Glass popup, like macOS's volume popup, for Fn+Space (backlight), Fn+Esc (Fn lock), F4 (mic) and power-mode changes
-- **Liquid Glass panel** in dark, light or automatic appearance
-- **Desktop widget** showing power mode, temperatures, fans and speaker tuning
-- **Drivers window** that checks and installs the [speaker](https://github.com/pandariayu/ThinkBook16p-Gen4-macOS-Speakers) and [microphone](https://github.com/pandariayu/ThinkBook16p-Gen4-macOS-Microphone) drivers
+- **Battery** (in Settings): conservation mode (stops at ~80%), rapid charge, always-on USB, plus charge, health, cycles, and temperature
+- **Power mode:** Battery Saving / Intelligent Cooling / Extreme Performance (panel or `Fn+Q`)
+- **Keyboard & shortcuts:** Fn lock, keyboard backlight, customizable shortcuts, and top-row hardware hotkey capture
+- **Hotkey popups:** on-screen HUD popups for backlight, Fn lock, mic mute, touchpad, airplane mode, and power-mode changes
+- **Desktop widget:** shows power mode, conservation mode, and status at a glance
+
+## Supported & Tested Model
+
+- **Lenovo XiaoXin Pro 13 2019 / 2020 (Intel IML / S540-13IML)**
+  - Tested on: `i5-10210U`, `H_EC` + `VPC0` + `WMIL (LSK)`, macOS 15.8.3 (power mode, conservation mode, Fn lock, keyboard backlight, `Fn+Q`, and top-row hardware hotkeys verified)
 
 ## Install
 
-1. Download the latest `ThinkBookToolbox-<version>.dmg` from
-   [Releases](https://github.com/pandariayu/thinkbook-toolbox/releases).
+1. Download the latest `ThinkBookToolbox-<version>.dmg` from [Releases](https://github.com/AiCherub/XiaoXin-toolbox/releases) (or GitHub Actions artifacts), or build from source below.
 2. **Kext:**
    - Copy `OpenCore kext/ThinkBookVPC.kext` to `EFI/OC/Kexts/`.
    - Add it under `config.plist → Kernel → Add` (ProperTree's *OC Snapshot* does this).
-   - Disable YogaSMC if you have it: both drivers use the same Lenovo ACPI device.
+   - Disable `YogaSMC.kext` if present: both drivers claim the same Lenovo `VPC2004` ACPI device.
    - Reboot.
-3. **App:** drag **ThinkBook Toolbox** to Applications and open it. It isn't notarised: if macOS
-   blocks it, right-click → Open.
-4. **Optional, for the F4 mic-mute key:** copy `SSDT-PS2K-MicMute.aml` to `EFI/OC/ACPI/` and add
-   it under `ACPI → Add`.
+3. **App:** Drag **ThinkBook Toolbox** to Applications and open it. Because it isn't notarised, right-click → Open if blocked, or run:
+   ```bash
+   xattr -dr com.apple.quarantine "/Applications/ThinkBookToolbox.app"
+   ```
 
-Your macOS account must be an administrator. The DMG's *READ ME FIRST.txt* has the same steps.
+Your macOS account must be an administrator.
 
-## Notes
+## Permissions & Notes
 
-- **Speaker tuning** needs macOS 14.2+ and asks once for *System Audio Recording*; audio is
-  processed live, never recorded. It only works on the built-in speakers. **Dynamic** listens with
-  Apple's on-device sound classifier and adjusts dialogue boost, volume leveler and EQ to speech or
-  music, like Dolby's Dynamic mode on Windows.
-- **Widget:** right-click the desktop → *Edit Widgets…* → search *ThinkBook*. Keep the app running.
-- **F10** takes over ⌘⇧S (Save As) while *Screenshot keys* is on.
+- **Custom shortcuts:** Open Settings (`⌘,`) → **Shortcuts**, click **Record** next to any action, and press a key, combo, or top-row hardware key (or click **Load Lenovo Defaults**).
+- **Accessibility permission:** Standard shortcuts and hardware hotkeys do **not** require Accessibility; it is only needed if you use the **Screen mirroring** shortcut to open Control Center's Screen Mirroring menu.
+- **Bluetooth permission:** Requested once when toggling Bluetooth via **Airplane mode**.
+- **Widget:** Right-click the desktop → *Edit Widgets…* → search *ThinkBook* (keep the menu bar app running).
+- **F10** takes over `⌘⇧S` (Save As) while *Screenshot keys* is enabled.
 
-## Command line
+## Command Line
 
-`tbctl` (in the DMG's *Command line* folder) does the same from Terminal:
+`tbctl` (in the DMG's *Command line* folder or `dist/tbctl`) provides CLI control and diagnostics:
 
 ```text
 tbctl status
 tbctl conservation|rapid|usb|fnlock on|off
 tbctl kbd off|low|high|auto
 tbctl perf saving|cooling|extreme
-tbctl ec [watch]          # temperatures and fans
-tbctl drivers             # speaker / microphone driver status
+tbctl keys                  # monitor live VPC / WMI hardware key events
 ```
 
 ## Troubleshooting
 
-- **"Driver not loaded":** check the kext entry in `config.plist`, and that YogaSMC is disabled.
-- **No temperatures or fans:** these need ThinkBookVPC 1.2.0 or newer in your EFI.
-- **Battery stats empty:** add `SMCBatteryManager.kext` (VirtualSMC) and ECEnabler.
-- **Something misbehaves:** remove the kext entry from `config.plist` and reboot.
+- **"Driver not loaded":** Check the `ThinkBookVPC.kext` entry in `config.plist` and make sure `YogaSMC.kext` is disabled.
+- **`Fn+Q` or top-row keys not detected:** Make sure the updated `ThinkBookVPC.kext` from this repo is installed in your EFI and rebooted; verify events with `tbctl keys`.
+- **Battery stats empty:** Add `SMCBatteryManager.kext` (VirtualSMC) and `ECEnabler.kext`.
+- **Something misbehaves:** Remove or disable `ThinkBookVPC.kext` in `config.plist` and reboot.
 
 ## Build
 
-Needs Xcode 16 or newer.
+Requires Xcode 16 or newer (works with both macOS 15 and macOS 26 SDKs):
 
 ```bash
-bash build.sh       # dist/ThinkBookVPC.kext, ThinkBookToolbox.app, tbctl
-bash make-dmg.sh    # dist/ThinkBookToolbox-<version>.dmg
+bash build.sh       # builds dist/ThinkBookVPC.kext, ThinkBookToolbox.app, tbctl
+bash make-dmg.sh    # packages dist/ThinkBookToolbox-<version>.dmg
 ```
 
-How it works, and how it was worked out: [docs/details.md](docs/details.md) and
-[docs/vantage-reverse-engineering.md](docs/vantage-reverse-engineering.md).
+Technical details: [docs/details.md](docs/details.md) and [docs/vantage-reverse-engineering.md](docs/vantage-reverse-engineering.md).
 
-The kext only allows a fixed list of firmware calls with the values Vantage uses, plus a
-read-only view of the EC for temperatures and fans. It never writes to the EC directly.
+## Credits
+
+- Original project: [pandariayu/thinkbook-toolbox](https://github.com/pandariayu/thinkbook-toolbox)
+- Lenovo VPC / WMI event reference: [zhen-zen/YogaSMC](https://github.com/zhen-zen/YogaSMC)
+
+The kext only allows a fixed whitelist of firmware calls plus read-only event queries and EC inspection. It never writes to the EC directly.
 
 Not affiliated with Lenovo. Use at your own risk.
-
-## Star History
-
-<a href="https://www.star-history.com/#pandariayu/thinkbook-toolbox&Date">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=pandariayu/thinkbook-toolbox&type=Date&theme=dark" />
-    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=pandariayu/thinkbook-toolbox&type=Date" />
-    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=pandariayu/thinkbook-toolbox&type=Date" />
-  </picture>
-</a>
