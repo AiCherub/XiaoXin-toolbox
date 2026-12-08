@@ -1,4 +1,4 @@
-<img width="1280" height="640" alt="GitHub Banner" src="https://github.com/user-attachments/assets/b8595e29-9921-4037-88ff-38b5be363a10" />
+<img width="1280" height="640" alt="GitHub Banner" src="https://github.com/user-attachments/assets/bcf324bd-c78b-4aec-a52d-3f3de5ef2cd7" />
 
 # ThinkBook Toolbox for macOS
 
