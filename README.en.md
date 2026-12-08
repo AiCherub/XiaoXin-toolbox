@@ -17,7 +17,7 @@ A menu bar Lenovo Vantage replacement for **Lenovo XiaoXin Pro 13 2019 / 2020 (I
   - **Open System Settings:** Launch macOS System Settings
   - **Lock screen:** Lock the screen immediately
   - **Screen mirroring:** Open Control Center's Screen Mirroring menu directly
-  - **Open ThinkBook Toolbox:** Show or hide the menu bar panel (great for the Star / Super key)
+  - **Open XiaoXin Toolbox:** Show or hide the menu bar panel (great for the Star / Super key)
 - **`ThinkBookVPC.kext` enhancements** (referencing [zhen-zen/YogaSMC](https://github.com/zhen-zen/YogaSMC)):
   - Support XiaoXin Pro 13 (IML) `VPC0` `VPCR`/`VPCW` 16-bit event bitmasks and `WMIL` (`_UID = "LSK"`) hotkey events, with automatic parent EC lookup (`H_EC` / `PNP0C09`)
   - Publish event counters in `start()` so user-space listeners match immediately at launch
@@ -46,7 +46,7 @@ A menu bar Lenovo Vantage replacement for **Lenovo XiaoXin Pro 13 2019 / 2020 (I
    - Add it under `config.plist → Kernel → Add` (ProperTree's *OC Snapshot* does this).
    - Disable `YogaSMC.kext` if present: both drivers claim the same Lenovo `VPC2004` ACPI device.
    - Reboot.
-3. **App:** Drag **ThinkBook Toolbox** to Applications and open it. Because it isn't notarised, right-click → Open if blocked, or run:
+3. **App:** Drag **XiaoXin Toolbox** to Applications and open it. Because it isn't notarised, right-click → Open if blocked, or run:
    ```bash
    xattr -dr com.apple.quarantine "/Applications/ThinkBookToolbox.app"
    ```
@@ -58,7 +58,7 @@ Your macOS account must be an administrator.
 - **Custom shortcuts:** Open Settings (`⌘,`) → **Shortcuts**, click **Record** next to any action, and press a key, combo, or top-row hardware key (or click **Load Lenovo Defaults**).
 - **Accessibility permission:** Standard shortcuts and hardware hotkeys do **not** require Accessibility; it is only needed if you use the **Screen mirroring** shortcut to open Control Center's Screen Mirroring menu.
 - **Bluetooth permission:** Requested once when toggling Bluetooth via **Airplane mode**.
-- **Widget:** Right-click the desktop → *Edit Widgets…* → search *ThinkBook* (keep the menu bar app running).
+- **Widget:** Right-click the desktop → *Edit Widgets…* → search *XiaoXin* (keep the menu bar app running).
 - **F10** takes over `⌘⇧S` (Save As) while *Screenshot keys* is enabled.
 
 ## Command Line

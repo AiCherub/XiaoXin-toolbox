@@ -24,7 +24,7 @@ public enum ShortcutAction: String, CaseIterable, Identifiable, Codable, Sendabl
         case .openSettings: return L("Open System Settings")
         case .lockScreen: return L("Lock screen")
         case .screenMirroring: return L("Screen mirroring")
-        case .toggleToolboxPanel: return L("Open ThinkBook Toolbox")
+        case .toggleToolboxPanel: return L("Open XiaoXin Toolbox")
         }
     }
 
@@ -37,7 +37,7 @@ public enum ShortcutAction: String, CaseIterable, Identifiable, Codable, Sendabl
         case .openSettings: return L("Open macOS System Settings")
         case .lockScreen: return L("Lock the screen immediately")
         case .screenMirroring: return L("Open Control Center's Screen Mirroring menu")
-        case .toggleToolboxPanel: return L("Show or hide the ThinkBook Toolbox panel")
+        case .toggleToolboxPanel: return L("Show or hide the XiaoXin Toolbox panel")
         }
     }
 

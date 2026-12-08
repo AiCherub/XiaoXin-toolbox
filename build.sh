@@ -39,11 +39,13 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <dict>
 	<key>CFBundleDevelopmentRegion</key><string>en</string>
 	<key>CFBundleLocalizations</key><array><string>en</string><string>zh-Hans</string></array>
+	<key>CFBundleDisplayName</key><string>XiaoXin Toolbox</string>
 	<key>CFBundleExecutable</key><string>ThinkBookToolbox</string>
 	<key>CFBundleIconFile</key><string>AppIcon</string>
 	<key>CFBundleIconName</key><string>AppIcon</string>
 	<key>CFBundleIdentifier</key><string>local.thinkbook.Toolbox</string>
-	<key>CFBundleName</key><string>ThinkBook Toolbox</string>
+	<key>CFBundleName</key><string>XiaoXin Toolbox</string>
+	<key>LSHasLocalizedDisplayName</key><true/>
 	<key>CFBundlePackageType</key><string>APPL</string>
 	<key>CFBundleShortVersionString</key><string>2.0.0</string>
 	<key>CFBundleVersion</key><string>19</string>
@@ -75,7 +77,7 @@ cat > "$APPEX/Contents/Info.plist" <<PLIST
 <dict>
 	<key>CFBundleDevelopmentRegion</key><string>en</string>
 	<key>CFBundleLocalizations</key><array><string>en</string><string>zh-Hans</string></array>
-	<key>CFBundleDisplayName</key><string>ThinkBook Toolbox</string>
+	<key>CFBundleDisplayName</key><string>XiaoXin Toolbox</string>
 	<key>CFBundleExecutable</key><string>ThinkBookWidget</string>
 	<key>CFBundleIdentifier</key><string>local.thinkbook.Toolbox.Widget</string>
 	<key>CFBundleName</key><string>ThinkBookWidget</string>

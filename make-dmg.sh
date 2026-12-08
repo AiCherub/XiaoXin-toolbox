@@ -18,7 +18,7 @@ next official version when that is released.
 
 STAGE=$(mktemp -d)
 trap 'rm -rf "$STAGE"' EXIT
-ROOT="$STAGE/ThinkBook Toolbox"
+ROOT="$STAGE/XiaoXin Toolbox"
 mkdir -p "$ROOT/OpenCore kext" "$ROOT/Command line"
 
 cp -R "$APP" "$ROOT/"
@@ -37,7 +37,7 @@ SH
 chmod +x "$ROOT/Command line/Install tbctl.command"
 
 cat > "$ROOT/READ ME FIRST.txt" <<TXT
-ThinkBook Toolbox $VERSION — a Lenovo Vantage replacement for macOS
+XiaoXin Toolbox $VERSION — a Lenovo Vantage replacement for macOS
 For the ThinkBook 16p G4 IRH (21J8) running macOS through OpenCore.
 $BETA_NOTE
 
@@ -56,7 +56,7 @@ $BETA_NOTE
    - Tip: test on a USB EFI first. Reboot.
 
 2. APP
-   - Drag "ThinkBook Toolbox" onto Applications and open it; it lives in the menu bar.
+   - Drag "XiaoXin Toolbox" onto Applications and open it; it lives in the menu bar.
    - Later versions install themselves: when one is out, the app shows "Update available"
      and a Software Update dialog. (A new kext still has to be copied to your EFI.)
    - The app is not notarised. If macOS blocks it, right-click > Open, or run:
@@ -86,6 +86,6 @@ Not affiliated with Lenovo. Use at your own risk.
 TXT
 
 rm -f "$DMG"
-hdiutil create -quiet -volname "ThinkBook Toolbox $VERSION" -srcfolder "$ROOT" -fs HFS+ -format UDZO -ov "$DMG"
+hdiutil create -quiet -volname "XiaoXin Toolbox $VERSION" -srcfolder "$ROOT" -fs HFS+ -format UDZO -ov "$DMG"
 (cd dist && shasum -a 256 "$(basename "$DMG")") | tee "$DMG.sha256"
 echo "Done: $DMG"

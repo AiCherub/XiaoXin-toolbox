@@ -141,7 +141,7 @@ final class ToolboxModel: ObservableObject {
             do {
                 let r = try await Updater.check()
                 update = r
-                updateStatus = (r == nil && userInitiated) ? L("ThinkBook Toolbox is up to date.") : nil
+                updateStatus = (r == nil && userInitiated) ? L("XiaoXin Toolbox is up to date.") : nil
                 if let r, userInitiated || r.version != dismissedUpdate { UpdateWindow.shared.show(self) }
             } catch {
                 if userInitiated { update = nil; updateStatus = "\(error)" }

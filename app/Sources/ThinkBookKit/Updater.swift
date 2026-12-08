@@ -32,7 +32,7 @@ public enum UpdateError: Error, CustomStringConvertible {
         case .noAsset: return L("The latest release has no DMG to install.")
         case .hashMismatch: return L("The download is damaged (SHA-256 mismatch). Nothing was installed.")
         case .badApp(let why): return L("The downloaded app failed a check (%@). Nothing was installed.", why)
-        case .cannotWrite(let path): return L("Can't replace the app in %@. Move ThinkBook Toolbox to Applications, or update it from the DMG by hand.", path)
+        case .cannotWrite(let path): return L("Can't replace the app in %@. Move XiaoXin Toolbox to Applications, or update it from the DMG by hand.", path)
         }
     }
 }

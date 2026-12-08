@@ -45,7 +45,7 @@ func timestamp() -> String {
 public func mountEFI(_ device: String, log: @escaping Log) throws {
     guard device.range(of: #"^disk\d+s\d+$"#, options: .regularExpression) != nil else { throw ShellError("Bad device") }
     try Shell.runAsAdmin(script: "/usr/sbin/diskutil mount \"$1\"", arguments: [device],
-                         prompt: "ThinkBook Toolbox needs to mount the EFI partition \(device).", onLine: log)
+                         prompt: "XiaoXin Toolbox needs to mount the EFI partition \(device).", onLine: log)
 }
 
 // MARK: - Speakers
@@ -270,7 +270,7 @@ public enum SpeakerInstaller {
     public static func apply(_ p: Prepared, log: @escaping Log) throws {
         guard let mount = p.efi.mountPoint else { throw ShellError(L("EFI is not mounted")) }
         try Shell.runAsAdmin(script: applyScript, arguments: [mount, p.stage.path, p.originalHash],
-                             prompt: "ThinkBook Toolbox will install the speaker drivers to \(p.efi.volumeName).",
+                             prompt: "XiaoXin Toolbox will install the speaker drivers to \(p.efi.volumeName).",
                              onLine: log)
         log(L("Done. Restart from this EFI, then pick Internal Speakers in Sound settings (start at low volume)."))
     }
@@ -322,25 +322,25 @@ public enum MicInstaller {
         log(L("Building the driver (nothing is installed by this step)…"))
         try Shell.run("/bin/bash", ["Build.command"], cwd: src, onLine: log)
         try runRootScript(src, ["thinkbook/install-driver.sh", "thinkbook/install-autostart.sh"],
-                          prompt: "ThinkBook Toolbox will install the internal microphone driver.", log: log)
+                          prompt: "XiaoXin Toolbox will install the internal microphone driver.", log: log)
         log(L("Next: if macOS asks, open System Settings › Privacy & Security, click Allow, then restart."))
     }
 
     public static func installAutostart(log: @escaping Log) throws {
         let src = try fetch(log: log)
         try runRootScript(src, ["thinkbook/install-autostart.sh"],
-                          prompt: "ThinkBook Toolbox will switch the microphone on automatically after login.", log: log)
+                          prompt: "XiaoXin Toolbox will switch the microphone on automatically after login.", log: log)
     }
 
     public static func removeAutostart(log: @escaping Log) throws {
         let src = try fetch(log: log)
         try runRootScript(src, ["thinkbook/install-autostart.sh"], args: ["--remove"],
-                          prompt: "ThinkBook Toolbox will stop switching the microphone on at login.", log: log)
+                          prompt: "XiaoXin Toolbox will stop switching the microphone on at login.", log: log)
     }
 
     /// Publishes the input now (the same thing the login service does).
     public static func switchOn(log: @escaping Log) throws {
         try Shell.runAsAdmin(script: "exec \"$1\"", arguments: [MicStatus.helperPath],
-                             prompt: "ThinkBook Toolbox will switch the internal microphone on.", onLine: log)
+                             prompt: "XiaoXin Toolbox will switch the internal microphone on.", onLine: log)
     }
 }

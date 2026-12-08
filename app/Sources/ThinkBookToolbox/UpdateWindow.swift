@@ -35,12 +35,12 @@ struct UpdateView: View {
                 Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 64, height: 64)
                 VStack(alignment: .leading, spacing: 4) {
                     if let u = model.update {
-                        Text("ThinkBook Toolbox \(u.version) is available").font(.headline)
+                        Text("XiaoXin Toolbox \(u.version) is available").font(.headline)
                         Text("You have \(Updater.currentVersion). The update is downloaded from GitHub and installed in place; the app restarts.")
                             .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     } else {
-                        Text("ThinkBook Toolbox").font(.headline)
-                        Text(model.updateStatus ?? L("ThinkBook Toolbox is up to date."))
+                        Text("XiaoXin Toolbox").font(.headline)
+                        Text(model.updateStatus ?? L("XiaoXin Toolbox is up to date."))
                             .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                 }

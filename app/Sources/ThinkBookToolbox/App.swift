@@ -85,8 +85,8 @@ struct ThinkBookToolboxApp: App {
         } label: {
             // Spoken label: the app's name plus the current power mode, not the symbol's name.
             Image(systemName: model.state.performanceMode?.symbol ?? "laptopcomputer")
-                .accessibilityLabel(model.state.performanceMode.map { "ThinkBook Toolbox, " + $0.title }
-                                    ?? "ThinkBook Toolbox")
+                .accessibilityLabel(model.state.performanceMode.map { "XiaoXin Toolbox, " + $0.title }
+                                    ?? "XiaoXin Toolbox")
         }
         .menuBarExtraStyle(.window)
 
@@ -140,7 +140,7 @@ struct ToolboxView: View {
 
     private var header: some View {
         HStack {
-            Text("ThinkBook Toolbox").font(.headline)
+            Text("XiaoXin Toolbox").font(.headline)
             Spacer()
             // A waiting update opens the Software Update dialog; otherwise just the version
             // (checking by hand is "Check for Updates…" in Settings).

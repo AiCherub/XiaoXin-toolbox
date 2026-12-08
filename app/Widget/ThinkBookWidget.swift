@@ -130,7 +130,7 @@ struct NoData: View {
     var body: some View {
         VStack(spacing: 6) {
             Image(systemName: "laptopcomputer").font(.title2)
-            Text("Open ThinkBook Toolbox to start the widget.")
+            Text("Open XiaoXin Toolbox to start the widget.")
                 .font(.caption).multilineTextAlignment(.center).foregroundStyle(.secondary)
         }
     }
@@ -179,7 +179,7 @@ struct MediumView: View {
         HStack(spacing: 16) {
             TempGauge(temp: s.cpuTempC, size: 100)
             VStack(alignment: .leading, spacing: 6) {
-                Text("ThinkBook Toolbox").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                Text("XiaoXin Toolbox").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 Row(symbol: modeSymbol(s.performanceMode), title: "Power mode",
                     value: Text(modeTitle(s.performanceMode)), tint: modeColor(s.performanceMode))
                 Row(symbol: "cpu", title: "GPU", value: gpuText(s))
@@ -215,7 +215,7 @@ struct WidgetView: View {
 struct ThinkBookWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "ThinkBookStatus", provider: Provider()) { WidgetView(entry: $0) }
-            .configurationDisplayName("ThinkBook Status")
+            .configurationDisplayName("XiaoXin Status")
             .description("Power mode, temperatures, fans and speaker tuning at a glance.")
             .supportedFamilies([.systemSmall, .systemMedium])
     }

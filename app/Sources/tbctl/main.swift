@@ -2,7 +2,7 @@ import Foundation
 import ThinkBookKit
 
 let usage = """
-tbctl — ThinkBook toolbox command line
+tbctl — XiaoXin Toolbox command line
 
   tbctl status
   tbctl conservation on|off
