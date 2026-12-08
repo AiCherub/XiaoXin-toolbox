@@ -107,13 +107,26 @@ final class HUD {
             container.addSubview(glass)
             p.contentView = container
         } else {
-            p.contentView = host
+            Self.installVisualEffectBackdrop(host: host, in: p)
         }
         #else
-        p.contentView = host
+        Self.installVisualEffectBackdrop(host: host, in: p)
         #endif
         p.appearance = NSAppearance(named: .darkAqua)   // white text and icons, like the system's
         return p
+    }
+
+    private static func installVisualEffectBackdrop(host: NSView, in panel: NSPanel) {
+        let blur = NSVisualEffectView(frame: panel.contentLayoutRect)
+        blur.blendingMode = .behindWindow
+        blur.state = .active
+        blur.material = .hudWindow
+        blur.maskImage = roundedMask(size: hudSize, radius: hudCornerRadius)
+        blur.autoresizingMask = [.width, .height]
+        host.frame = blur.bounds
+        blur.addSubview(host)
+        panel.contentView = blur
+        panel.hasShadow = true
     }
 
     static func roundedMask(size: CGSize, radius: CGFloat) -> NSImage {
@@ -217,14 +230,17 @@ private extension View {
     @ViewBuilder
     func hudGlass() -> some View {
         // macOS 26: the panel's NSGlassEffectView is the background.
+        // macOS 13–15: the panel's NSVisualEffectView provides true behind-window blur; add a crisp hairline rim.
         #if compiler(>=6.2)
         if #available(macOS 26.0, *) {
             self
         } else {
-            background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: hudCornerRadius, style: .continuous))
+            overlay(RoundedRectangle(cornerRadius: hudCornerRadius, style: .continuous)
+                .strokeBorder(.white.opacity(0.16), lineWidth: 0.5))
         }
         #else
-        background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: hudCornerRadius, style: .continuous))
+        overlay(RoundedRectangle(cornerRadius: hudCornerRadius, style: .continuous)
+            .strokeBorder(.white.opacity(0.16), lineWidth: 0.5))
         #endif
     }
 }

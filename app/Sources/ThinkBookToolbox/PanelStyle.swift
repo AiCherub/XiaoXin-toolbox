@@ -1,18 +1,26 @@
 import SwiftUI
 import AppKit
 
-// The menu bar panel's look, after QuotaView's island panel (design reference only, no code):
-//   - Shell: the system panel's own Liquid Glass under a progressive tint: solid near the top,
-//     then easing (quintic smoothstep) to a light veil, so the lower part turns into clear glass
-//     with the wallpaper glowing through. Black tint in dark mode, white in light mode.
-//   - Cards: translucent fill of the "ink" colour (white on dark, black on light), 16 pt
-//     continuous corners, hairline edge.
+// The menu bar panel's look:
+//   - Shell: on macOS 26+, the system panel's Liquid Glass under a progressive tint; on macOS
+//     13–15, MenuBarExtraWindow's native behind-window frosted glass (same CABackdropLayer /
+//     CAChameleonLayer material stack as Control Center & Wi-Fi popovers). Reduce Transparency
+//     falls back to a solid surface.
+//   - Cards: airy translucent surfaces with concentric corners and a hairline edge so the blurred
+//     desktop wallpaper softly glows through the entire panel.
 //   - Options: outlined tiles with a round selection mark; the selected one brighter.
-//   - Footer: round icon buttons with a faint fill.
+//   - Footer: round icon buttons and capsule button matching the translucent card surface.
 // Appearance: Dark, Light or Auto (follows macOS), set in Settings → General.
-// Reduce Transparency, and macOS before 26, get a solid shell instead of glass.
 
 let panelCornerRadius: CGFloat = 24
+
+var panelCardCornerRadius: CGFloat {
+    if #available(macOS 26.0, *) { return 16 } else { return 12 }
+}
+
+var panelOptionCornerRadius: CGFloat {
+    if #available(macOS 26.0, *) { return 12 } else { return 9 }
+}
 
 enum PanelAppearance: String, CaseIterable, Identifiable {
     case auto, dark, light
@@ -57,8 +65,9 @@ struct PanelInk {
     func callAsFunction(_ opacity: Double) -> Color { color.opacity(opacity) }
 }
 
-/// The panel's background: a progressive tint over the system panel glass (or a solid fill),
-/// with the window's appearance matched so the glass is the right variant.
+/// The panel's background: Liquid Glass progressive tint on macOS 26+, transparent over
+/// MenuBarExtraWindow's native behind-window frosted glass on macOS 13–15, or a solid fill when
+/// Reduce Transparency is enabled. Window appearance is matched so the backdrop uses the right variant.
 struct PanelGlassBackground: View {
     let cornerRadius: CGFloat
     let appearance: PanelAppearance
@@ -68,12 +77,14 @@ struct PanelGlassBackground: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         ZStack {
-            if #available(macOS 26.0, *), !reduceTransparency {
+            if reduceTransparency {
+                Rectangle().fill(scheme == .dark ? Color(white: 0.11) : Color(white: 0.95))
+            } else if #available(macOS 26.0, *) {
                 shape.fill(Self.gradient(scheme))
             } else {
-                // On macOS 13–15, MenuBarExtra clips its window to a smaller native corner radius.
-                // Filling a full Rectangle avoids leaving translucent gaps at the four corners.
-                Rectangle().fill(scheme == .dark ? Color(white: 0.08).opacity(0.97) : Color(white: 0.96).opacity(0.97))
+                // Let MenuBarExtraWindow's native CABackdropLayer + CAChameleonLayer frosted glass
+                // shine through edge-to-edge (matching Control Center / Wi-Fi menu bar popovers).
+                Color.clear
             }
         }
         .ignoresSafeArea()
@@ -112,26 +123,35 @@ private struct WindowAppearance: NSViewRepresentable {
     }
 }
 
-/// A charcoal translucent card.
+/// A translucent glass card that softly separates groups while preserving desktop vibrancy.
 struct PanelCard<Content: View>: View {
     @ViewBuilder var content: Content
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
-        let ink = PanelInk(scheme: scheme)
-        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        let dark = scheme == .dark
+        let shape = RoundedRectangle(cornerRadius: panelCardCornerRadius, style: .continuous)
+        let fill: Color = dark
+            ? Color.white.opacity(reduceTransparency ? 0.09 : 0.06)
+            : Color.white.opacity(reduceTransparency ? 0.78 : 0.34)
+        let stroke: Color = dark
+            ? Color.white.opacity(reduceTransparency ? 0.14 : 0.11)
+            : Color.black.opacity(reduceTransparency ? 0.10 : 0.07)
         VStack(alignment: .leading, spacing: 10) { content }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(shape.fill(scheme == .dark ? ink(0.075) : Color.white.opacity(0.55)))
-            .overlay(shape.strokeBorder(ink(0.08), lineWidth: 0.5))
+            .background(shape.fill(fill))
+            .overlay(shape.strokeBorder(stroke, lineWidth: 0.5))
     }
 }
 
 struct PanelDivider: View {
     @Environment(\.colorScheme) private var scheme
     var body: some View {
-        Rectangle().fill(PanelInk(scheme: scheme)(0.08)).frame(height: 0.5)
+        Rectangle()
+            .fill(PanelInk(scheme: scheme)(scheme == .dark ? 0.12 : 0.08))
+            .frame(height: 0.5)
     }
 }
 
@@ -170,21 +190,24 @@ struct OptionButtonStyle: ButtonStyle {
     @State private var hovered = false
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     func makeBody(configuration: Configuration) -> some View {
         let ink = PanelInk(scheme: scheme)
         let dark = scheme == .dark
-        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: panelOptionCornerRadius, style: .continuous)
         let fill: Color = dark
-            ? ink(selected ? 0.20 : (configuration.isPressed ? 0.14 : hovered ? 0.10 : 0.05))
-            : (selected ? Color.white.opacity(0.95) : ink(configuration.isPressed ? 0.10 : hovered ? 0.07 : 0.04))
+            ? ink(selected ? 0.18 : (configuration.isPressed ? 0.14 : hovered ? 0.10 : 0.045))
+            : (selected
+               ? Color.white.opacity(reduceTransparency ? 0.95 : 0.72)
+               : ink(configuration.isPressed ? 0.10 : hovered ? 0.065 : 0.035))
         configuration.label
             .padding(.horizontal, 8)
             .padding(.vertical, 8)
             .foregroundStyle(ink(selected ? 1 : 0.85))
             .background(shape.fill(fill))
-            .overlay(shape.strokeBorder(ink(selected ? (dark ? 0.55 : 0.35) : 0.12), lineWidth: selected ? 1 : 0.5))
-            .shadow(color: .black.opacity(!dark && selected ? 0.08 : 0), radius: 3, y: 1)
+            .overlay(shape.strokeBorder(ink(selected ? (dark ? 0.45 : 0.22) : (dark ? 0.11 : 0.08)), lineWidth: selected ? 1 : 0.5))
+            .shadow(color: .black.opacity(!dark && selected ? 0.07 : 0), radius: 3, y: 1)
             .overlay(alignment: .topTrailing) {
                 Image(systemName: selected ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: 11, weight: .semibold))
@@ -198,18 +221,26 @@ struct OptionButtonStyle: ButtonStyle {
     }
 }
 
-/// Round icon button with a faint white fill (footer tools).
+/// Round icon button with a translucent glass fill (footer tools).
 struct PanelCircleButtonStyle: ButtonStyle {
     @State private var hovered = false
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
     func makeBody(configuration: Configuration) -> some View {
         let ink = PanelInk(scheme: scheme)
+        let dark = scheme == .dark
+        let fill: Color = dark
+            ? ink(configuration.isPressed ? 0.22 : hovered ? 0.14 : 0.08)
+            : (reduceTransparency
+               ? ink(configuration.isPressed ? 0.18 : hovered ? 0.12 : 0.07)
+               : Color.white.opacity(configuration.isPressed ? 0.72 : hovered ? 0.56 : 0.36))
         configuration.label
             .font(.system(size: 13, weight: .medium))
             .foregroundStyle(ink(0.86))
             .frame(width: 28, height: 28)
-            .background(Circle().fill(ink(configuration.isPressed ? 0.20 : hovered ? 0.14 : 0.08)))
-            .overlay(Circle().strokeBorder(ink(0.10), lineWidth: 0.5))
+            .background(Circle().fill(fill))
+            .overlay(Circle().strokeBorder(ink(dark ? 0.13 : 0.09), lineWidth: 0.5))
             .contentShape(Circle())
             .onHover { hovered = $0 }
     }
@@ -218,13 +249,21 @@ struct PanelCircleButtonStyle: ButtonStyle {
 /// Small pill button for in-card actions (Ask Again, Open Settings).
 struct PanelPillButtonStyle: ButtonStyle {
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
     func makeBody(configuration: Configuration) -> some View {
         let ink = PanelInk(scheme: scheme)
+        let dark = scheme == .dark
+        let fill: Color = dark
+            ? ink(configuration.isPressed ? 0.22 : 0.10)
+            : (reduceTransparency
+               ? ink(configuration.isPressed ? 0.18 : 0.09)
+               : Color.white.opacity(configuration.isPressed ? 0.72 : 0.45))
         configuration.label
             .font(.caption.weight(.medium))
             .padding(.horizontal, 10).padding(.vertical, 5)
-            .background(Capsule().fill(ink(configuration.isPressed ? 0.20 : 0.10)))
-            .overlay(Capsule().strokeBorder(ink(0.12), lineWidth: 0.5))
+            .background(Capsule().fill(fill))
+            .overlay(Capsule().strokeBorder(ink(dark ? 0.14 : 0.10), lineWidth: 0.5))
     }
 }
 
@@ -232,15 +271,23 @@ struct PanelPillButtonStyle: ButtonStyle {
 struct PanelCapsuleButtonStyle: ButtonStyle {
     @State private var hovered = false
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
     func makeBody(configuration: Configuration) -> some View {
         let ink = PanelInk(scheme: scheme)
+        let dark = scheme == .dark
+        let fill: Color = dark
+            ? ink(configuration.isPressed ? 0.22 : hovered ? 0.14 : 0.08)
+            : (reduceTransparency
+               ? ink(configuration.isPressed ? 0.18 : hovered ? 0.12 : 0.07)
+               : Color.white.opacity(configuration.isPressed ? 0.72 : hovered ? 0.56 : 0.36))
         configuration.label
             .font(.system(size: 13, weight: .medium))
             .foregroundStyle(ink(0.86))
             .padding(.horizontal, 12)
             .frame(height: 28)
-            .background(Capsule().fill(ink(configuration.isPressed ? 0.20 : hovered ? 0.14 : 0.08)))
-            .overlay(Capsule().strokeBorder(ink(0.10), lineWidth: 0.5))
+            .background(Capsule().fill(fill))
+            .overlay(Capsule().strokeBorder(ink(dark ? 0.13 : 0.09), lineWidth: 0.5))
             .contentShape(Capsule())
             .onHover { hovered = $0 }
     }
