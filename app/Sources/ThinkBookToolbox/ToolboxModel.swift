@@ -226,6 +226,8 @@ final class ToolboxModel: ObservableObject {
         if let d = device {
             updateState(d.readState())
             sensors = d.readSensors()
+        } else {
+            sensors = Sensors.readFromSMC()
         }
     }
 

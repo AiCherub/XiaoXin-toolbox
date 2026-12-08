@@ -112,6 +112,25 @@ do {
         if let b = BatteryInfo.read() {
             print("Battery           \(b.percent.map { "\($0)%" } ?? "?")  health \(b.healthPercent.map { "\($0)%" } ?? "?")  cycles \(b.cycleCount.map(String.init) ?? "?")")
         }
+        if let sensors = tb.readSensors() {
+            if sensors.hasTemperature {
+                let temps = [
+                    sensors.cpuTempC.map { "CPU \($0)°C" },
+                    sensors.gpuTempC.flatMap { $0 > 0 ? "GPU \($0)°C" : nil }
+                ].compactMap { $0 }
+                print("Temperature       \(temps.joined(separator: " · "))")
+            }
+            if sensors.hasFans {
+                let fans = [
+                    sensors.fan1RPM.map { "FAN1 " + ($0 == 0 ? "Off" : "\($0) rpm") },
+                    sensors.fan2RPM.map { "FAN2 " + ($0 == 0 ? "Off" : "\($0) rpm") }
+                ].compactMap { $0 }
+                print("Fans              \(fans.joined(separator: " · "))")
+            }
+        }
+        if let ecMode = tb.vpc.ecMode() {
+            print("EC backend        \(ecMode)")
+        }
         let raw = [("GBMD", s.rawGBMD), ("HALS", s.rawHALS), ("DYTC", s.rawDYTC)]
             .map { "\($0.0)=\($0.1.map { "0x" + String($0, radix: 16) } ?? "-")" }
         print("Raw               \(raw.joined(separator: " "))")
@@ -152,10 +171,15 @@ do {
         let on = onOff(args[2])
         try tb.vpc.call(.WMSK, args[1] == "mic" ? (on ? 0x01 : 0x02) : (on ? 0x04 : 0x05))
     case "ec":
-        // Named fields from the DSDT (ERAX at 0xFE0B0400); meanings not yet confirmed.
-        let names: [Int: String] = [0x06: "FANS", 0x0D: "RTMP", 0x0E: "SBTS", 0x0F: "MPTS", 0x12: "FUSL", 0x13: "FUSH",
-            0x2A: "FEPL", 0x2B: "FEPH", 0x36: "DGPU", 0x43: "ECTP", 0xA9: "THRT", 0xB0: "CPUT", 0xB1: "CPUS",
-            0xB2: "PCHS", 0xB3: "GPUS", 0xB4: "GPUT", 0xB5: "SSDS", 0xB6: "PCHT", 0xB7: "CHIS", 0xFE: "FA2S"]
+        var prev = try tb.vpc.readEC()
+        let isCompal = tb.vpc.ecMode() == "compal-pmc2"
+        // Named fields from DSDT: Compal CLEC36WW ECF2 (XiaoXin Pro 13 IML) or ThinkBook 16p G4 ERAX.
+        let names: [Int: String] = isCompal
+            ? [0x46: "GPUT", 0x47: "GPDT", 0x48: "CPUP", 0x57: "TSR1", 0x59: "TSR4", 0x5A: "RSEN",
+               0x5E: "TSR3", 0x76: "B1DC_L", 0x77: "B1DC_H", 0xB4: "CTMP", 0xF2: "ITSC"]
+            : [0x06: "FANS", 0x0D: "RTMP", 0x0E: "SBTS", 0x0F: "MPTS", 0x12: "FUSL", 0x13: "FUSH",
+               0x2A: "FEPL", 0x2B: "FEPH", 0x36: "DGPU", 0x43: "ECTP", 0xA9: "THRT", 0xB0: "CPUT", 0xB1: "CPUS",
+               0xB2: "PCHS", 0xB3: "GPUS", 0xB4: "GPUT", 0xB5: "SSDS", 0xB6: "PCHT", 0xB7: "CHIS", 0xFE: "FA2S"]
         let esc = "\u{1B}"
         func dump(_ b: [UInt8], changed: Set<Int>) {
             for row in stride(from: 0, to: b.count, by: 16) {
@@ -167,8 +191,14 @@ do {
                 print(line)
             }
             print(names.keys.sorted().map { "\(names[$0]!)=\(b[$0])" }.joined(separator: " "))
+            if let s = tb.readSensors(), s.hasFans {
+                let fans = [
+                    s.fan1RPM.map { "FAN1 \($0) rpm" },
+                    s.fan2RPM.map { "FAN2 \($0) rpm" }
+                ].compactMap { $0 }
+                print("Fans: " + fans.joined(separator: " · "))
+            }
         }
-        var prev = try tb.vpc.readEC()
         guard args.dropFirst().first == "watch" else { dump(prev, changed: []); break }
         let secs = Double(args.dropFirst(2).first ?? "") ?? 1
         var everChanged = Set<Int>()

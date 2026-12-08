@@ -140,7 +140,7 @@ func fansText(_ s: WidgetSnapshot) -> Text {
     let v = [s.fan1RPM, s.fan2RPM].compactMap { $0 }
     if v.isEmpty { return Text(verbatim: "—") }
     if v.allSatisfy({ $0 == 0 }) { return Text("Off") }
-    return Text(verbatim: v.map { $0.formatted(.number.grouping(.automatic)) }.joined(separator: " · ") + " rpm")
+    return Text(verbatim: v.map(String.init).joined(separator: " · ") + " rpm")
 }
 
 func gpuText(_ s: WidgetSnapshot) -> Text {

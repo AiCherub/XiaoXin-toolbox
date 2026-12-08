@@ -1,4 +1,5 @@
 #include "ThinkBookVPC.hpp"
+#include <architecture/i386/pio.h>
 #include <kern/clock.h>
 
 #define LOG(fmt, ...) IOLog("ThinkBookVPC: " fmt "\n", ##__VA_ARGS__)
@@ -353,7 +354,7 @@ IOReturn local_thinkbook_VPC::evaluate(uint32_t method, uint32_t arg, uint32_t *
 }
 
 // ---------------------------------------------------------------------------
-// EC RAM, read-only
+// EC RAM & Sensors, strictly read-only
 // ---------------------------------------------------------------------------
 void local_thinkbook_VPC::copyEC(uint8_t *out, uint32_t size) {
     // The ACPI field is ByteAcc, so read it a byte at a time like the firmware does.
@@ -361,11 +362,147 @@ void local_thinkbook_VPC::copyEC(uint8_t *out, uint32_t size) {
     for (uint32_t i = 0; i < size; i++) out[i] = p[i];
 }
 
+bool local_thinkbook_VPC::pmc2WaitIBE() {
+    for (uint32_t i = 0; i < 1000; i++) {
+        uint8_t st = inb(kTBPMC2CmdPort);
+        if (st == 0xFF) return false;
+        if ((st & 0x02) == 0) return true;
+        if (i < 50) IODelay(20); else IOSleep(1);
+    }
+    return false;
+}
+
+bool local_thinkbook_VPC::pmc2WaitOBF() {
+    for (uint32_t i = 0; i < 1000; i++) {
+        uint8_t st = inb(kTBPMC2CmdPort);
+        if (st == 0xFF) return false;
+        if ((st & 0x01) != 0) return true;
+        if (i < 50) IODelay(20); else IOSleep(1);
+    }
+    return false;
+}
+
+bool local_thinkbook_VPC::pmc2ReadByte(uint8_t cmd, uint8_t offset, uint8_t *out) {
+    if (!out) return false;
+    // Strict read-only command whitelist (verified in CLEC36WW IT8227E firmware).
+    if (cmd != kTBPMC2CmdReadECF2 && cmd != kTBPMC2CmdReadExt) return false;
+
+    uint8_t st = inb(kTBPMC2CmdPort);
+    if (st == 0xFF) return false;
+
+    // Drain any stale byte left in the output buffer.
+    for (int i = 0; i < 8 && (st & 0x01) && st != 0xFF; i++) {
+        (void)inb(kTBPMC2DataPort);
+        IODelay(10);
+        st = inb(kTBPMC2CmdPort);
+    }
+    if (st == 0xFF) return false;
+
+    if (!pmc2WaitIBE()) return false;
+    outb(kTBPMC2CmdPort, cmd);
+    if (!pmc2WaitIBE()) return false;
+    outb(kTBPMC2DataPort, offset);
+    if (!pmc2WaitOBF()) return false;
+    *out = inb(kTBPMC2DataPort);
+    return true;
+}
+
+bool local_thinkbook_VPC::pmc2ReadWordLE(uint8_t cmd, uint8_t offset, uint16_t *out) {
+    if (!out || offset == 0xFF) return false;
+    uint8_t hi1 = 0, lo = 0, hi2 = 0;
+    if (!pmc2ReadByte(cmd, offset + 1, &hi1)) return false;
+    if (!pmc2ReadByte(cmd, offset, &lo)) return false;
+    if (!pmc2ReadByte(cmd, offset + 1, &hi2)) return false;
+    if (hi1 != hi2) {
+        if (!pmc2ReadByte(cmd, offset, &lo)) return false;
+        hi1 = hi2;
+    }
+    *out = (uint16_t)((uint32_t)lo | ((uint32_t)hi1 << 8));
+    return true;
+}
+
+IOReturn local_thinkbook_VPC::probeCompalPMC2() {
+    uint8_t st = inb(kTBPMC2CmdPort);
+    if (st == 0xFF) {
+        LOG("Compal PMC2: port 0x6C returned 0xFF; not present");
+        return kIOReturnUnsupported;
+    }
+
+    UInt32 expected = 0;
+    bool haveExpected = false;
+    if (IOACPIPlatformDevice *e = findEC()) {
+        if (e->evaluateInteger(kTBECCheckField, &expected) == kIOReturnSuccess && expected != 0) {
+            haveExpected = true;
+        } else {
+            IOACPIAddress a0, a1;
+            a0.addr64 = kTBCompalB1DCOffset;
+            a1.addr64 = kTBCompalB1DCOffset + 1;
+            UInt64 lo = 0, hi = 0;
+            if (e->readAddressSpace(&lo, kIOACPIAddressSpaceIDEmbeddedController, a0, 8) == kIOReturnSuccess &&
+                e->readAddressSpace(&hi, kIOACPIAddressSpaceIDEmbeddedController, a1, 8) == kIOReturnSuccess) {
+                expected = (UInt32)((lo & 0xFF) | ((hi & 0xFF) << 8));
+                haveExpected = (expected != 0);
+            }
+        }
+    }
+
+    if (haveExpected) {
+        uint16_t got = 0;
+        if (!pmc2ReadWordLE(kTBPMC2CmdReadECF2, kTBCompalB1DCOffset, &got)) {
+            LOG("Compal PMC2: read timeout on B1DC");
+            return kIOReturnUnsupported;
+        }
+        if (got != (expected & 0xFFFF)) {
+            LOG("Compal PMC2: layout check failed (%s ACPI=0x%x PMC2=0x%x); not using it",
+                kTBECCheckField, expected, got);
+            return kIOReturnUnsupported;
+        }
+        LOG("Compal PMC2: verified on 0x6C/0x68 (%s=0x%x)", kTBECCheckField, got);
+        ecState = 2;
+        setProperty("ECMode", "compal-pmc2");
+        return kIOReturnSuccess;
+    }
+
+    // Fallback check when battery is absent: cross-check VPC0.MHTT(0) against ECF2[0xB4] (CTMP)
+    // and HALS capability bits against ECF2[0xB0]/ECF2[0xB1].
+    if (vpc && vpc->validateObject("MHTT") == kIOReturnSuccess && hasMethod(kTBMethodHALS)) {
+        OSNumber *zero = OSNumber::withNumber(0ULL, 32);
+        UInt32 mhtt = 0, hals = 0;
+        IOReturn rMhtt = kIOReturnNoMemory;
+        if (zero) {
+            OSObject *params[1] = {zero};
+            rMhtt = vpc->evaluateInteger("MHTT", &mhtt, params, 1);
+            zero->release();
+        }
+        if (rMhtt == kIOReturnSuccess && mhtt >= 1 && mhtt <= 120 &&
+            vpc->evaluateInteger("HALS", &hals) == kIOReturnSuccess) {
+            uint8_t ctmp = 0, b0 = 0, b1 = 0;
+            if (pmc2ReadByte(kTBPMC2CmdReadECF2, kTBCompalCTMPOffset, &ctmp) &&
+                pmc2ReadByte(kTBPMC2CmdReadECF2, 0xB0, &b0) &&
+                pmc2ReadByte(kTBPMC2CmdReadECF2, 0xB1, &b1)) {
+                int diff = (int)ctmp - (int)mhtt;
+                if (diff < 0) diff = -diff;
+                bool klspMatch = (((b0 >> 4) & 1) == ((hals >> 4) & 1));
+                bool f11eMatch = (((b1 >> 1) & 1) == ((hals >> 9) & 1));
+                if (diff <= 2 && klspMatch && f11eMatch) {
+                    LOG("Compal PMC2: verified via MHTT/HALS (CTMP=%u)", ctmp);
+                    ecState = 2;
+                    setProperty("ECMode", "compal-pmc2");
+                    return kIOReturnSuccess;
+                }
+            }
+        }
+    }
+
+    LOG("Compal PMC2: no matching verification field; not using it");
+    return kIOReturnUnsupported;
+}
+
 IOReturn local_thinkbook_VPC::mapEC() {
-    if (ecState == 1) return kIOReturnSuccess;
+    if (ecState == 1 || ecState == 2) return kIOReturnSuccess;
     if (ecState == -1) return kIOReturnUnsupported;
 
-    // Find the EC device (\_SB.PC00.LPCB.EC0) and read the check field through ACPI.
+    // 1) Try ThinkBook 16p Gen 4 MMIO EC RAM (\_SB.PC00.LPCB.EC0, ERAX at 0xFE0B0400).
     UInt32 expected = 0;
     bool haveExpected = false;
     if (OSDictionary *match = IOService::nameMatching("EC0")) {
@@ -381,42 +518,102 @@ IOReturn local_thinkbook_VPC::mapEC() {
         }
         match->release();
     }
-    if (!haveExpected || expected == 0) {
-        LOG("EC RAM: no %s field to check against; not mapping", kTBECCheckField);
-        ecState = -1;
-        return kIOReturnUnsupported;
+
+    if (haveExpected && expected != 0) {
+        ecDesc = IOMemoryDescriptor::withPhysicalAddress(kTBECBase, kTBECSize, kIODirectionIn);
+        if (ecDesc) ecMap = ecDesc->map(kIOMapReadOnly | kIOMapInhibitCache);
+        if (ecMap) {
+            uint8_t buf[kTBECSize];
+            copyEC(buf, kTBECSize);
+            UInt32 got = (UInt32)buf[kTBECCheckOffset] | ((UInt32)buf[kTBECCheckOffset + 1] << 8);
+            if (got == (expected & 0xFFFF)) {
+                LOG("EC RAM: mapped 0x%llx (+0x%x), check %s=0x%x ok", kTBECBase, kTBECSize, kTBECCheckField, got);
+                ecState = 1;
+                setProperty("ECMode", "mmio");
+                return kIOReturnSuccess;
+            }
+            LOG("EC RAM: MMIO layout check failed (%s ACPI=0x%x mapped=0x%x)",
+                kTBECCheckField, expected, got);
+            OSSafeReleaseNULL(ecMap);
+            OSSafeReleaseNULL(ecDesc);
+        } else {
+            OSSafeReleaseNULL(ecDesc);
+            LOG("EC RAM: MMIO map failed");
+        }
     }
 
-    ecDesc = IOMemoryDescriptor::withPhysicalAddress(kTBECBase, kTBECSize, kIODirectionIn);
-    if (ecDesc) ecMap = ecDesc->map(kIOMapReadOnly | kIOMapInhibitCache);
-    if (!ecMap) {
-        OSSafeReleaseNULL(ecDesc);
-        LOG("EC RAM: map failed");
-        ecState = -1;
-        return kIOReturnNoMemory;
+    // 2) Try Compal ITE IT8227E PMC2 (0x6C/0x68) used on XiaoXin Pro 13 IML / S540-13IML.
+    if (probeCompalPMC2() == kIOReturnSuccess) {
+        return kIOReturnSuccess;
     }
 
-    uint8_t buf[kTBECSize];
-    copyEC(buf, kTBECSize);
-    UInt32 got = (UInt32)buf[kTBECCheckOffset] | ((UInt32)buf[kTBECCheckOffset + 1] << 8);
-    if (got != (expected & 0xFFFF)) {
-        LOG("EC RAM: layout check failed (%s ACPI=0x%x mapped=0x%x); not using it",
-            kTBECCheckField, expected, got);
-        OSSafeReleaseNULL(ecMap);
-        OSSafeReleaseNULL(ecDesc);
-        ecState = -1;
-        return kIOReturnUnsupported;
-    }
-    LOG("EC RAM: mapped 0x%llx (+0x%x), check %s=0x%x ok", kTBECBase, kTBECSize, kTBECCheckField, got);
-    ecState = 1;
-    return kIOReturnSuccess;
+    ecState = -1;
+    setProperty("ECMode", "none");
+    return kIOReturnUnsupported;
 }
 
 IOReturn local_thinkbook_VPC::readEC(uint8_t *out, uint32_t size) {
     if (!out || size < kTBECSize) return kIOReturnBadArgument;
     IOLockLock(lock);
     IOReturn r = mapEC();
-    if (r == kIOReturnSuccess) copyEC(out, kTBECSize);
+    if (r == kIOReturnSuccess) {
+        if (ecState == 1) {
+            copyEC(out, kTBECSize);
+        } else if (ecState == 2) {
+            for (uint32_t i = 0; i < kTBECSize; i++) {
+                if (!pmc2ReadByte(kTBPMC2CmdReadECF2, (uint8_t)i, &out[i])) {
+                    r = kIOReturnIOError;
+                    break;
+                }
+            }
+        }
+    }
+    IOLockUnlock(lock);
+    return r;
+}
+
+IOReturn local_thinkbook_VPC::readSensors(TBSensorSnapshot *out) {
+    if (!out) return kIOReturnBadArgument;
+    bzero(out, sizeof(*out));
+    IOLockLock(lock);
+    IOReturn r = mapEC();
+    if (r == kIOReturnSuccess) {
+        if (ecState == 1) {
+            uint8_t b[kTBECSize];
+            copyEC(b, kTBECSize);
+            if (b[0xB0] >= 1 && b[0xB0] <= 120) {
+                out->flags |= kTBSensorFlagCpuTemp;
+                out->cpuTempC = b[0xB0];
+            }
+            if (b[0xB4] >= 1 && b[0xB4] <= 120) {
+                out->flags |= kTBSensorFlagGpuTemp;
+                out->gpuTempC = b[0xB4];
+            }
+            out->flags |= kTBSensorFlagFan1 | kTBSensorFlagFan2;
+            out->fan1RPM = (uint16_t)b[0x06] * 100U;
+            out->fan2RPM = (uint16_t)b[0xFE] * 100U;
+        } else if (ecState == 2) {
+            uint8_t ctmp = 0, gput = 0;
+            uint16_t fan1 = 0, fan2 = 0;
+            if (pmc2ReadByte(kTBPMC2CmdReadECF2, kTBCompalCTMPOffset, &ctmp) && ctmp >= 1 && ctmp <= 120) {
+                out->flags |= kTBSensorFlagCpuTemp;
+                out->cpuTempC = ctmp;
+            }
+            if (pmc2ReadByte(kTBPMC2CmdReadECF2, kTBCompalGPUTOffset, &gput) && gput >= 1 && gput <= 120) {
+                out->flags |= kTBSensorFlagGpuTemp;
+                out->gpuTempC = gput;
+            }
+            if (pmc2ReadWordLE(kTBPMC2CmdReadExt, kTBCompalFan1Offset, &fan1) && fan1 <= 15000) {
+                out->flags |= kTBSensorFlagFan1;
+                out->fan1RPM = fan1;
+            }
+            if (pmc2ReadWordLE(kTBPMC2CmdReadExt, kTBCompalFan2Offset, &fan2) && fan2 <= 15000) {
+                out->flags |= kTBSensorFlagFan2;
+                out->fan2RPM = fan2;
+            }
+            if (out->flags == 0) r = kIOReturnIOError;
+        }
+    }
     IOLockUnlock(lock);
     return r;
 }
@@ -595,6 +792,13 @@ IOReturn local_thinkbook_VPCUserClient::externalMethod(uint32_t selector, IOExte
             return kIOReturnBadArgument;
         IOReturn r = owner->readEC((uint8_t *)args->structureOutput, args->structureOutputSize);
         if (r == kIOReturnSuccess) args->structureOutputSize = kTBECSize;
+        return r;
+    }
+    case kTBSelectorReadSensors: {
+        if (args->scalarInputCount != 0 || !args->structureOutput || args->structureOutputSize < sizeof(TBSensorSnapshot))
+            return kIOReturnBadArgument;
+        IOReturn r = owner->readSensors((TBSensorSnapshot *)args->structureOutput);
+        if (r == kIOReturnSuccess) args->structureOutputSize = sizeof(TBSensorSnapshot);
         return r;
     }
     }

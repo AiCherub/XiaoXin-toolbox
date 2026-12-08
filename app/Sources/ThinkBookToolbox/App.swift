@@ -172,15 +172,30 @@ struct ToolboxView: View {
                 Text("Not available").foregroundStyle(.secondary)
             }
             // Temperatures and fans together, below the modes.
-            if let s = model.sensors {
+            if let s = model.sensors, !s.isEmpty {
                 PanelDivider()
-                PanelRow(title: "Temperature", symbol: "thermometer.medium", color: .red, bold: false) {
-                    Text(verbatim: s.gpuTempC > 0 ? "CPU \(s.cpuTempC)°C · GPU \(s.gpuTempC)°C" : "CPU \(s.cpuTempC)°C")
-                        .monospacedDigit().foregroundStyle(.secondary)
+                if s.hasTemperature {
+                    let parts = [
+                        s.cpuTempC.map { "CPU \($0)°C" },
+                        s.gpuTempC.flatMap { $0 > 0 ? "GPU \($0)°C" : nil }
+                    ].compactMap { $0 }
+                    PanelRow(title: "Temperature", symbol: "thermometer.medium", color: .red, bold: false) {
+                        Text(verbatim: parts.joined(separator: " · "))
+                            .monospacedDigit().foregroundStyle(.secondary)
+                    }
                 }
-                PanelRow(title: "Fans", symbol: "fan.fill", color: .teal, bold: false) {
-                    Text(verbatim: [s.fan1RPM, s.fan2RPM].map(rpm).joined(separator: " · "))
-                        .monospacedDigit().foregroundStyle(.secondary)
+                if s.hasFans {
+                    let fans = [
+                        s.fan1RPM.map { "FAN1 \(rpm($0))" },
+                        s.fan2RPM.map { "FAN2 \(rpm($0))" }
+                    ].compactMap { $0 }
+                    PanelRow(title: "Fans", symbol: "fan.fill", color: .teal, bold: false) {
+                        Text(verbatim: fans.joined(separator: " · "))
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
+                    }
                 }
             }
         }
@@ -279,6 +294,6 @@ struct ToolboxView: View {
     }
 
     private func rpm(_ v: Int) -> String {
-        v == 0 ? L("Off") : v.formatted(.number.grouping(.automatic)) + " rpm"
+        v == 0 ? L("Off") : "\(v) rpm"
     }
 }

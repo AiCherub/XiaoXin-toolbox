@@ -24,10 +24,26 @@ enum TBVPCMethod : uint32_t {
 };
 
 enum TBVPCSelector : uint32_t {
-    kTBSelectorEvaluate = 0,   // in: method, arg   out: result
-    kTBSelectorHasMethod = 1,  // in: method        out: 1/0
-    kTBSelectorReadEC = 2,     // out: struct, kTBECSize bytes of EC RAM (read-only)
+    kTBSelectorEvaluate = 0,     // in: method, arg   out: result
+    kTBSelectorHasMethod = 1,    // in: method        out: 1/0
+    kTBSelectorReadEC = 2,       // out: struct, kTBECSize bytes of EC RAM (read-only)
+    kTBSelectorReadSensors = 3,  // out: TBSensorSnapshot (read-only)
     kTBSelectorCount
+};
+
+enum TBSensorFlags : uint32_t {
+    kTBSensorFlagCpuTemp = 1U << 0,
+    kTBSensorFlagGpuTemp = 1U << 1,
+    kTBSensorFlagFan1    = 1U << 2,
+    kTBSensorFlagFan2    = 1U << 3,
+};
+
+struct TBSensorSnapshot {
+    uint32_t flags;
+    int32_t  cpuTempC;
+    int32_t  gpuTempC;
+    uint16_t fan1RPM;
+    uint16_t fan2RPM;
 };
 
 // The ThinkBook 16p Gen 4 EC exposes its RAM as SystemMemory (DSDT: OperationRegion ERAX,
@@ -39,6 +55,21 @@ enum TBVPCSelector : uint32_t {
 #define kTBECSize 0x100
 #define kTBECCheckField "B1DC"
 #define kTBECCheckOffset 0xCA
+
+// Lenovo XiaoXin Pro 13 IML / S540-13IML (Compal KONA1 / CLEC36WW, ITE IT8227E EC) enables
+// LDN 0x12 (PMC2) on I/O ports 0x6C (cmd/status) and 0x68 (data), unused by AppleACPIEC (0x62/0x66).
+// Firmware exposes strictly read-only commands:
+//   0x80: read ECF2 (0x00080300 + offset) — B1DC at 0x76, CTMP at 0xB4, GPUT at 0x46
+//   0xAE: read extended SRAM (0x00080500 + offset) — Fan 1 RPM (uint16 LE) at 0xC0, Fan 2 at 0xC2
+#define kTBPMC2DataPort      0x68
+#define kTBPMC2CmdPort       0x6C
+#define kTBPMC2CmdReadECF2   0x80
+#define kTBPMC2CmdReadExt    0xAE
+#define kTBCompalB1DCOffset  0x76
+#define kTBCompalGPUTOffset  0x46
+#define kTBCompalCTMPOffset  0xB4
+#define kTBCompalFan1Offset  0xC0
+#define kTBCompalFan2Offset  0xC2
 
 class local_thinkbook_VPC : public IOService {
     OSDeclareDefaultStructors(local_thinkbook_VPC)
@@ -54,6 +85,7 @@ public:
     // and ThinkBook 16p G4 EC0.WEID notifications (kTBMessageVPCEvent).
     IOReturn message(UInt32 type, IOService *provider, void *argument) override;
     IOReturn readEC(uint8_t *out, uint32_t size);
+    IOReturn readSensors(TBSensorSnapshot *out);
 
 private:
     IOACPIPlatformDevice *vpc = nullptr;
@@ -71,12 +103,17 @@ private:
     bool readVPCECData(uint32_t cmd, uint32_t *result);
     void publishState();
 
-    // EC RAM (mapped lazily, read-only, uncached)
+    // EC RAM / Sensors (mapped or probed lazily, strictly read-only)
     IOMemoryDescriptor *ecDesc = nullptr;
     IOMemoryMap *ecMap = nullptr;
-    int ecState = 0;   // 0 untested, 1 verified, -1 refused
+    int ecState = 0;   // 0 untested, 1 ThinkBook MMIO, 2 Compal PMC2, -1 refused
     IOReturn mapEC();
+    IOReturn probeCompalPMC2();
     void copyEC(uint8_t *out, uint32_t size);
+    bool pmc2WaitIBE();
+    bool pmc2WaitOBF();
+    bool pmc2ReadByte(uint8_t cmd, uint8_t offset, uint8_t *out);
+    bool pmc2ReadWordLE(uint8_t cmd, uint8_t offset, uint16_t *out);
 };
 
 // Message sent to user-space interest clients of local_thinkbook_WMIU on each Lenovo

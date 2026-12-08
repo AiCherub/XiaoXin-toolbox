@@ -20,6 +20,7 @@ A menu bar Lenovo Vantage replacement for **Lenovo XiaoXin Pro 13 2019 / 2020 (I
   - **Open XiaoXin Toolbox:** Show or hide the menu bar panel (great for the Star / Super key)
 - **`ThinkBookVPC.kext` enhancements** (referencing [zhen-zen/YogaSMC](https://github.com/zhen-zen/YogaSMC)):
   - Support XiaoXin Pro 13 (IML) `VPC0` `VPCR`/`VPCW` 16-bit event bitmasks and `WMIL` (`_UID = "LSK"`) hotkey events, with automatic parent EC lookup (`H_EC` / `PNP0C09`)
+  - Add a strictly read-only Compal IT8227E PMC2 (`0x6C`/`0x68`) sensor channel (`v1.5.0+`) for XiaoXin Pro 13 (IML) CPU/GPU temperatures and exact 1-RPM dual-fan speeds (`FAN1` / `FAN2`), with `AppleSMC` fallback while preserving ThinkBook 16p Gen 4 MMIO EC support
   - Publish event counters in `start()` so user-space listeners match immediately at launch
 - **macOS 15 / Xcode 16 build & UI fixes:**
   - Guard macOS 26 SDK Liquid Glass APIs with `#if compiler(>=6.2)` so builds succeed on Xcode 16 / Swift 6.1 while keeping full Liquid Glass on Xcode 26 / macOS 26
@@ -28,7 +29,7 @@ A menu bar Lenovo Vantage replacement for **Lenovo XiaoXin Pro 13 2019 / 2020 (I
 ## Features
 
 - **Battery** (in Settings): conservation mode (stops at ~80%), rapid charge, always-on USB, plus charge, health, cycles, and temperature
-- **Power mode:** Battery Saving / Intelligent Cooling / Extreme Performance (panel or `Fn+Q`)
+- **Power mode & thermals:** Battery Saving / Intelligent Cooling / Extreme Performance (panel or `Fn+Q`), plus live CPU/GPU temperatures and dual-fan RPM (`FAN1` / `FAN2`)
 - **Keyboard & shortcuts:** Fn lock, keyboard backlight, customizable shortcuts, and top-row hardware hotkey capture
 - **Hotkey popups:** on-screen HUD popups for backlight, Fn lock, mic mute, touchpad, airplane mode, and power-mode changes
 - **Desktop widget:** shows power mode, conservation mode, and status at a glance
@@ -36,7 +37,7 @@ A menu bar Lenovo Vantage replacement for **Lenovo XiaoXin Pro 13 2019 / 2020 (I
 ## Supported & Tested Model
 
 - **Lenovo XiaoXin Pro 13 2019 / 2020 (Intel IML / S540-13IML)**
-  - Tested on: `i5-10210U`, `H_EC` + `VPC0` + `WMIL (LSK)`, macOS 15.8.3 (power mode, conservation mode, Fn lock, keyboard backlight, `Fn+Q`, and top-row hardware hotkeys verified)
+  - Tested on: `i5-10210U`, `H_EC` + `VPC0` + `WMIL (LSK)` + Compal IT8227E (`CLEC36WW`), macOS 15.8.3 (power mode, CPU/GPU temperatures, dual-fan RPM, conservation mode, Fn lock, keyboard backlight, `Fn+Q`, and top-row hardware hotkeys verified)
 
 ## Install
 
