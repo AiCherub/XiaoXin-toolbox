@@ -1,3 +1,4 @@
+<img width="1280" height="640" alt="GitHub Banner" src="https://github.com/user-attachments/assets/b8595e29-9921-4037-88ff-38b5be363a10" />
 # ThinkBook Toolbox for macOS
 
 [English](README.en.md) | **简体中文**
