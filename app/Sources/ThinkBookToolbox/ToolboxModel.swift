@@ -343,14 +343,14 @@ final class ToolboxModel: ObservableObject {
         applyShortcuts()
     }
 
-    /// Populates standard Lenovo IdeaPad/XiaoXin/ThinkBook VPC2004 hardware hotkeys for any unset actions.
+    /// Populates default XiaoXin hardware hotkeys for any unset actions.
     func loadLenovoHardwareDefaults() {
         for (action, binding) in ShortcutBinding.lenovoVPCDefaults {
             if shortcuts[action] == nil && !shortcuts.values.contains(binding) {
                 shortcuts[action] = binding
             }
         }
-        shortcutNotice = L("Loaded standard Lenovo VPC hardware shortcuts.")
+        shortcutNotice = L("Loaded XiaoXin default shortcuts.")
         ShortcutStore.save(shortcuts)
         applyShortcuts()
     }

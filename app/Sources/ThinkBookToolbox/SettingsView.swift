@@ -212,7 +212,7 @@ private struct ShortcutsSettings: View {
                 }
 
                 HStack {
-                    Button("Load Lenovo Defaults") {
+                    Button("Load XiaoXin Defaults") {
                         recorder.stop(model: model)
                         model.loadLenovoHardwareDefaults()
                     }

@@ -94,14 +94,16 @@ public enum ShortcutBinding: Codable, Equatable, Hashable, Sendable {
         return false
     }
 
-    /// Standard IdeaPad / XiaoXin / ThinkBook VPC2004 hardware hotkey bindings (per YogaSMC IdeaVPC).
+    /// Default XiaoXin hardware hotkey bindings (VPC2004 / WMI / top-row keys).
     public static let lenovoVPCDefaults: [ShortcutAction: ShortcutBinding] = [
         .cyclePowerMode: .vpcBit(bit: 0, data: 0x01),
         .toggleMicMute: .vpcBit(bit: 8, data: nil),
         .touchpadNotice: .vpcBit(bit: 5, data: nil),
         .airplaneMode: .vpcBit(bit: 13, data: nil),
+        .openSettings: .key(keyCode: UInt16(kVK_ANSI_I), modifiers: UInt32(controlKey)),
+        .lockScreen: .key(keyCode: UInt16(kVK_ANSI_L), modifiers: UInt32(controlKey)),
         .screenMirroring: .vpcBit(bit: 6, data: nil),
-        .toggleToolboxPanel: .vpcBit(bit: 0, data: 0x02),
+        .toggleToolboxPanel: .specialKey(code: 0x01),
     ]
 
     public static func carbonModifiers(from flags: NSEvent.ModifierFlags) -> UInt32 {

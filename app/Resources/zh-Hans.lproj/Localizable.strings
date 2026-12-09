@@ -166,8 +166,8 @@
 "Hardware hotkey driver" = "硬件快捷键驱动";
 "ThinkBookVPC event driver loaded (Fn+Q & hardware top-row keys ready)" = "ThinkBookVPC 事件驱动已加载（支持录入 Fn+Q 与顶排硬件键）";
 "Update ThinkBookVPC.kext in EFI and restart to capture Fn+Q & hardware keys" = "需更新 EFI 中的 ThinkBookVPC.kext 并重启后才能捕获 Fn+Q 与顶排硬件键";
-"Load Lenovo Defaults" = "填充联想硬件键";
-"Loaded standard Lenovo VPC hardware shortcuts." = "已为未设置项填充标准联想 VPC 硬件快捷键。";
+"Load XiaoXin Defaults" = "填充小新默认快捷键";
+"Loaded XiaoXin default shortcuts." = "已为未设置项填充小新默认快捷键。";
 "Touchpad Key" = "触摸板键";
 "Display Key" = "屏幕镜像键";
 "Camera Key" = "摄像头键";
