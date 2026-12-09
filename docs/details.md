@@ -1,16 +1,6 @@
 # ThinkBook Toolbox: technical details
 The [README](../README.md) covers installing and using the app. This page keeps the details:
-how each part works, what the installers do, and the safety rules.
-
-## Drivers window
-
-| Driver | What the installer does |
-|---|---|
-| [Speakers](https://github.com/pandariayu/ThinkBook16p-Gen4-macOS-Speakers) | Checks the codec is `17AA:38AB`, downloads the pinned release files and verifies their SHA-256, backs up `config.plist` (to `~/Documents/ThinkBookToolbox Backups`), copies AppleALC / ThinkBookCirrusInit / ThinkBookI2C7Match (+ your SimpleHDA.kext) to the chosen EFI and merges the config entries in the order the README requires (layout-id 66, VoodooHDA block). |
-| [Microphone](https://github.com/pandariayu/ThinkBook16p-Gen4-macOS-Microphone) | Checks the audio controller is `8086:51CA` / `17AA:384D`, builds the driver from the pinned source on your Mac (needs Xcode Command Line Tools), then runs the repo's own `install-driver.sh` and `install-autostart.sh` after checking their hashes. Can also add/remove the auto switch-on service. |
-
-Root steps go through macOS's own administrator password dialog. `tbctl drivers` shows the
-same status in Terminal; `tbctl speakers-plan <config.plist>` is a dry run of the config merge.
+how each part works and the safety rules.
 
 ## How it works
 
@@ -209,9 +199,6 @@ tbctl raw GBMD                 # raw getter, for debugging
 tbctl led speaker|mic on|off   # mute-key lights
 tbctl ec [watch]               # EC RAM dump (temperatures, fans)
 tbctl screenshot-keys on|off   # F10 / PrtSc screenshot shortcuts
-tbctl drivers                  # speaker + microphone driver status
-tbctl speakers-plan <config>   # dry run of the speaker config merge
-tbctl speakers-install <EFI> [SimpleHDA.kext]
 ```
 
 ## Troubleshooting

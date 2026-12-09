@@ -62,7 +62,7 @@ $BETA_NOTE
    - The app is not notarised. If macOS blocks it, right-click > Open, or run:
        xattr -dr com.apple.quarantine "/Applications/ThinkBookToolbox.app"
 
-3. AUDIO DRIVERS (optional)
+3. FEATURES (optional)
    - Mute keys: F1 mutes the speakers, F4 the mic (with the SSDT above), and both
      key lights follow macOS. Turn it off in Settings (Cmd+,) > Keyboard > Mute keys & lights.
    - Temperatures and fans (Power mode section): CPU/GPU temperature and both fan speeds.
@@ -74,8 +74,6 @@ $BETA_NOTE
    - Speaker tuning (Sound section): Lenovo's Dolby speaker EQ with Dynamic / Movie /
      Music / Game / Voice modes. Needs macOS 14.2+ and asks once for System Audio
      Recording; if it says it isn't allowed, click Ask Again. Audio is processed live, never recorded.
-   - Open the menu bar icon > Drivers... to check and install the companion
-     speaker and internal-microphone drivers for this laptop.
 
 4. COMMAND LINE (optional)
    - Double-click "Command line/Install tbctl.command", then:  tbctl status

@@ -9,18 +9,23 @@ import AppKit
 //   - Cards: airy translucent surfaces with concentric corners and a hairline edge so the blurred
 //     desktop wallpaper softly glows through the entire panel.
 //   - Options: outlined tiles with a round selection mark; the selected one brighter.
-//   - Footer: round icon buttons and capsule button matching the translucent card surface.
+//   - Footer: round icon buttons matching the translucent card surface.
 // Appearance: Dark, Light or Auto (follows macOS), set in Settings → General.
 
-let panelCornerRadius: CGFloat = 24
-
-var panelCardCornerRadius: CGFloat {
-    if #available(macOS 26.0, *) { return 16 } else { return 12 }
+/// True only when both compiled with the macOS 26 SDK (Xcode 26 / Swift 6.2+) and running on
+/// macOS 26+. Binaries linked against an older SDK (e.g. Xcode 16 / macOS 15 SDK) keep macOS 15's
+/// classic smaller-radius MenuBarExtraWindow chrome on macOS 26, so they must follow the classic
+/// translucent path and concentric card radii instead of macOS 26 Liquid Glass styling.
+var usesLiquidGlassChrome: Bool {
+    #if compiler(>=6.2)
+    if #available(macOS 26.0, *) { return true }
+    #endif
+    return false
 }
 
-var panelOptionCornerRadius: CGFloat {
-    if #available(macOS 26.0, *) { return 12 } else { return 9 }
-}
+var panelCardCornerRadius: CGFloat { usesLiquidGlassChrome ? 16 : 12 }
+
+var panelOptionCornerRadius: CGFloat { usesLiquidGlassChrome ? 12 : 9 }
 
 enum PanelAppearance: String, CaseIterable, Identifiable {
     case auto, dark, light
@@ -69,18 +74,18 @@ struct PanelInk {
 /// MenuBarExtraWindow's native behind-window frosted glass on macOS 13–15, or a solid fill when
 /// Reduce Transparency is enabled. Window appearance is matched so the backdrop uses the right variant.
 struct PanelGlassBackground: View {
-    let cornerRadius: CGFloat
     let appearance: PanelAppearance
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         ZStack {
             if reduceTransparency {
                 Rectangle().fill(scheme == .dark ? Color(white: 0.11) : Color(white: 0.95))
-            } else if #available(macOS 26.0, *) {
-                shape.fill(Self.gradient(scheme))
+            } else if usesLiquidGlassChrome {
+                // Fill the full rectangle and let MenuBarExtraWindow's own Liquid Glass mask clip
+                // the corners, avoiding any radius mismatch between a hardcoded shape and the window.
+                Rectangle().fill(Self.gradient(scheme))
             } else {
                 // Let MenuBarExtraWindow's native CABackdropLayer + CAChameleonLayer frosted glass
                 // shine through edge-to-edge (matching Control Center / Wi-Fi menu bar popovers).
@@ -264,31 +269,5 @@ struct PanelPillButtonStyle: ButtonStyle {
             .padding(.horizontal, 10).padding(.vertical, 5)
             .background(Capsule().fill(fill))
             .overlay(Capsule().strokeBorder(ink(dark ? 0.14 : 0.10), lineWidth: 0.5))
-    }
-}
-
-/// A 28 pt capsule with an icon and a label, matching the round footer buttons.
-struct PanelCapsuleButtonStyle: ButtonStyle {
-    @State private var hovered = false
-    @Environment(\.colorScheme) private var scheme
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-
-    func makeBody(configuration: Configuration) -> some View {
-        let ink = PanelInk(scheme: scheme)
-        let dark = scheme == .dark
-        let fill: Color = dark
-            ? ink(configuration.isPressed ? 0.22 : hovered ? 0.14 : 0.08)
-            : (reduceTransparency
-               ? ink(configuration.isPressed ? 0.18 : hovered ? 0.12 : 0.07)
-               : Color.white.opacity(configuration.isPressed ? 0.72 : hovered ? 0.56 : 0.36))
-        configuration.label
-            .font(.system(size: 13, weight: .medium))
-            .foregroundStyle(ink(0.86))
-            .padding(.horizontal, 12)
-            .frame(height: 28)
-            .background(Capsule().fill(fill))
-            .overlay(Capsule().strokeBorder(ink(dark ? 0.13 : 0.09), lineWidth: 0.5))
-            .contentShape(Capsule())
-            .onHover { hovered = $0 }
     }
 }

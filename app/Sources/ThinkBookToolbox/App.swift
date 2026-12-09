@@ -2,17 +2,12 @@ import SwiftUI
 import ThinkBookKit
 import ThinkBookAudio
 
-/// `open -a ThinkBookToolbox --args --drivers` opens the Drivers window straight away.
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    var driversWindow: NSWindow?
     func applicationDidFinishLaunching(_ notification: Notification) {
         let args = CommandLine.arguments
-        // Debug: `--snapshot-drivers <file.png>` / `--snapshot-menu <file.png>` render the Drivers
-        // window or the menu bar panel to a PNG and quit (add `-AppleLanguages "(zh-Hans)"` to check
+        // Debug: `--snapshot-settings <file.png>` / `--snapshot-menu <file.png>` render Settings
+        // or the menu bar panel to a PNG and quit (add `-AppleLanguages "(zh-Hans)"` to check
         // a translation). Quit the running app first: the panel's model starts speaker tuning.
-        if let i = args.firstIndex(of: "--snapshot-drivers"), i + 1 < args.count {
-            snapshot(DriversView(), size: NSSize(width: 640, height: 900), to: args[i + 1]); return
-        }
         if let i = args.firstIndex(of: "--snapshot-settings"), i + 1 < args.count {
             snapshot(SettingsView().environmentObject(ToolboxModel()), size: NSSize(width: 540, height: 560), to: args[i + 1]); return
         }
@@ -45,14 +40,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             return
         }
-        guard args.contains("--drivers") else { return }
-        let w = NSWindow(contentViewController: NSHostingController(rootView: DriversView()))
-        w.title = L("ThinkBook Drivers")
-        w.isReleasedWhenClosed = false
-        w.center()
-        w.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
-        driversWindow = w
     }
 
     private func snapshot<V: View>(_ root: V, size: NSSize, to path: String) {
@@ -90,11 +77,6 @@ struct ThinkBookToolboxApp: App {
         }
         .menuBarExtraStyle(.window)
 
-        Window("ThinkBook Drivers", id: "drivers") {
-            DriversView()
-        }
-        .windowResizability(.contentSize)
-
         // ⌘, / "Settings…": general and rarely changed options (Apple HIG, "Settings").
         Settings {
             SettingsView().environmentObject(model)
@@ -107,7 +89,6 @@ struct ThinkBookToolboxApp: App {
 // icon buttons in the footer. Dark, light or following macOS (Settings → General).
 struct ToolboxView: View {
     @EnvironmentObject var model: ToolboxModel
-    @Environment(\.openWindow) private var openWindow
     @AppStorage(PanelAppearance.key) private var appearanceRaw = PanelAppearance.auto.rawValue
     private var appearance: PanelAppearance { PanelAppearance(rawValue: appearanceRaw) ?? .auto }
 
@@ -131,7 +112,7 @@ struct ToolboxView: View {
         }
         .padding(14)
         .frame(width: 360)
-        .background(PanelGlassBackground(cornerRadius: panelCornerRadius, appearance: appearance))
+        .background(PanelGlassBackground(appearance: appearance))
         .panelAppearance(appearance)
         .onAppear { model.refresh() }
     }
@@ -266,21 +247,9 @@ struct ToolboxView: View {
         }
     }
 
-    /// Drivers (with its label) on the left, where it used to be; Settings and Quit as round
-    /// icon buttons on the right.
+    /// Settings and Quit as round icon buttons on the right.
     private var footer: some View {
         HStack(spacing: 8) {
-            Button {
-                // Close the menu bar panel first so it doesn't sit on top of the Drivers window.
-                // (`dismiss` does not close a MenuBarExtra panel; closing its window does, and
-                // clicking the menu bar icon opens it again as usual.)
-                NSApp.windows.first { $0.className.contains("MenuBarExtra") }?.close()
-                openWindow(id: "drivers")
-                NSApp.activate(ignoringOtherApps: true)
-            } label: {
-                Label("Drivers", systemImage: "wrench.and.screwdriver").fixedSize()
-            }
-            .buttonStyle(PanelCapsuleButtonStyle())
             Spacer(minLength: 8)
             Group {
                 OpenSettingsButton(iconOnly: true)

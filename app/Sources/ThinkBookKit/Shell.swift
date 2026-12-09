@@ -6,7 +6,7 @@ public struct ShellError: Error, CustomStringConvertible {
     public init(_ description: String, output: String = "") { self.description = description; self.output = output }
 }
 
-/// Runs helper processes for the driver installers.
+/// Runs helper processes.
 public enum Shell {
     /// Runs a program as the current user. Output (stdout + stderr) is streamed line by line to
     /// `onLine` and also returned. Throws if the exit status is not 0.
@@ -55,41 +55,5 @@ public enum Shell {
             throw ShellError(L("%@ failed (exit %ld)", (executable as NSString).lastPathComponent, Int(p.terminationStatus)), output: text)
         }
         return text
-    }
-
-    /// Runs a bash script as root. macOS shows its own administrator password dialog; the
-    /// password never passes through this app. The script is written to a private 0700 folder.
-    @discardableResult
-    public static func runAsAdmin(script: String, arguments: [String] = [], prompt: String,
-                                  onLine: ((String) -> Void)? = nil) throws -> String {
-        let dir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("ThinkBookToolbox-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true,
-                                                attributes: [.posixPermissions: 0o700])
-        defer { try? FileManager.default.removeItem(at: dir) }
-        let file = dir.appendingPathComponent("step.sh")
-        try script.write(to: file, atomically: true, encoding: .utf8)
-
-        let command = (["/bin/bash", file.path] + arguments).map(shellQuote).joined(separator: " ") + " 2>&1"
-        let apple = "do shell script \(appleQuote(command)) with administrator privileges with prompt \(appleQuote(prompt))"
-        do {
-            // do shell script returns lines separated by \r
-            let out = try run("/usr/bin/osascript", ["-e", apple]).replacingOccurrences(of: "\r", with: "\n")
-            out.split(separator: "\n", omittingEmptySubsequences: false).forEach { onLine?(String($0)) }
-            return out
-        } catch let e as ShellError {
-            // osascript reports the script's output (or "User canceled") on failure
-            e.output.replacingOccurrences(of: "\r", with: "\n").split(separator: "\n").forEach { onLine?(String($0)) }
-            if e.output.contains("-128") { throw ShellError(L("Cancelled at the password prompt.")) }
-            throw ShellError(L("The administrator step failed. See the log."))
-        }
-    }
-
-    public static func shellQuote(_ s: String) -> String {
-        "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'"
-    }
-
-    static func appleQuote(_ s: String) -> String {
-        "\"" + s.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
     }
 }
