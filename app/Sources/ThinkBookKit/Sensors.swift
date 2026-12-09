@@ -1,17 +1,22 @@
 import Foundation
 import IOKit
 
-/// CPU/GPU temperature and fan speeds, combining ThinkBookVPC.kext EC sensors
-/// (ThinkBook 16p G4 MMIO or XiaoXin Pro 13 IML Compal PMC2) with AppleSMC fallback.
+/// Motherboard/CPU/GPU/Charger temperatures, fan speeds, and live EC battery electrical readings,
+/// combining ThinkBookVPC.kext EC sensors (ThinkBook 16p G4 MMIO or XiaoXin Pro 13 IML Compal PMC2)
+/// with AppleSMC fallback.
 public struct Sensors: Equatable, Sendable {
+    public var mbTempC: Int?
     public var cpuTempC: Int?
     public var gpuTempC: Int?
+    public var chargerTempC: Int?
     public var fan1RPM: Int?
     public var fan2RPM: Int?
+    public var battVoltageMV: Int?
+    public var battCurrentMA: Int?
 
-    public var hasTemperature: Bool { cpuTempC != nil || (gpuTempC ?? 0) > 0 }
+    public var hasTemperature: Bool { mbTempC != nil || cpuTempC != nil || (gpuTempC ?? 0) > 0 }
     public var hasFans: Bool { fan1RPM != nil || fan2RPM != nil }
-    public var isEmpty: Bool { !hasTemperature && !hasFans }
+    public var isEmpty: Bool { !hasTemperature && !hasFans && chargerTempC == nil }
 
     // Legacy ThinkBook 16p Gen 4 ERAX (0xFE0B0400) offsets for kext 1.2.0–1.4.0.
     static let cpuTemp = 0xB0   // CPUT
@@ -19,11 +24,16 @@ public struct Sensors: Equatable, Sendable {
     static let fan1 = 0x06      // FANS
     static let fan2 = 0xFE      // FA2S
 
-    public init(cpuTempC: Int? = nil, gpuTempC: Int? = nil, fan1RPM: Int? = nil, fan2RPM: Int? = nil) {
+    public init(mbTempC: Int? = nil, cpuTempC: Int? = nil, gpuTempC: Int? = nil, chargerTempC: Int? = nil,
+                fan1RPM: Int? = nil, fan2RPM: Int? = nil, battVoltageMV: Int? = nil, battCurrentMA: Int? = nil) {
+        self.mbTempC = mbTempC
         self.cpuTempC = cpuTempC
         self.gpuTempC = gpuTempC
+        self.chargerTempC = chargerTempC
         self.fan1RPM = fan1RPM
         self.fan2RPM = fan2RPM
+        self.battVoltageMV = battVoltageMV
+        self.battCurrentMA = battCurrentMA
     }
 
     public init?(ec b: [UInt8]) {
@@ -38,13 +48,22 @@ public struct Sensors: Equatable, Sendable {
     }
 
     public init?(raw: VPCConnection.RawSensorSnapshot) {
+        let mb: Int? = (raw.flags & VPCConnection.RawSensorSnapshot.flagMbTemp != 0 && (1...120).contains(Int(raw.mbTempC)))
+            ? Int(raw.mbTempC) : nil
         let cpu: Int? = (raw.flags & VPCConnection.RawSensorSnapshot.flagCpuTemp != 0 && (1...120).contains(Int(raw.cpuTempC)))
             ? Int(raw.cpuTempC) : nil
         let gpu: Int? = (raw.flags & VPCConnection.RawSensorSnapshot.flagGpuTemp != 0 && (1...120).contains(Int(raw.gpuTempC)))
             ? Int(raw.gpuTempC) : nil
+        let chg: Int? = (raw.flags & VPCConnection.RawSensorSnapshot.flagChargerTemp != 0 && (1...120).contains(Int(raw.chargerTempC)))
+            ? Int(raw.chargerTempC) : nil
         let f1: Int? = (raw.flags & VPCConnection.RawSensorSnapshot.flagFan1 != 0) ? Int(raw.fan1RPM) : nil
         let f2: Int? = (raw.flags & VPCConnection.RawSensorSnapshot.flagFan2 != 0) ? Int(raw.fan2RPM) : nil
-        let s = Sensors(cpuTempC: cpu, gpuTempC: gpu, fan1RPM: f1, fan2RPM: f2)
+        let bv: Int? = (raw.flags & VPCConnection.RawSensorSnapshot.flagBattVolt != 0 && (5000...25000).contains(Int(raw.battVoltageMV)))
+            ? Int(raw.battVoltageMV) : nil
+        let bc: Int? = (raw.flags & VPCConnection.RawSensorSnapshot.flagBattCurr != 0 && (-15000...15000).contains(Int(raw.battCurrentMA)))
+            ? Int(raw.battCurrentMA) : nil
+        let s = Sensors(mbTempC: mb, cpuTempC: cpu, gpuTempC: gpu, chargerTempC: chg,
+                        fan1RPM: f1, fan2RPM: f2, battVoltageMV: bv, battCurrentMA: bc)
         guard !s.isEmpty else { return nil }
         self = s
     }
@@ -57,16 +76,32 @@ public struct Sensors: Equatable, Sendable {
 
 extension ThinkBook {
     /// Reads temperature and fan sensors from ThinkBookVPC.kext (preferring the lightweight
-    /// selector 3 on kext 1.5.0+, falling back to legacy EC RAM dump on ThinkBook 16p G4),
+    /// selector 3 on kext 1.5.0+/1.6.0+, falling back to EC RAM dump when needed),
     /// filling any missing fields from AppleSMC (e.g. SMCProcessor CPU temperature).
     public func readSensors() -> Sensors? {
         var result: Sensors
+        let mode = vpc.ecMode()
         if let raw = try? vpc.readSensors(), let s = Sensors(raw: raw) {
             result = s
-        } else if vpc.ecMode() != "compal-pmc2", let ec = try? vpc.readEC(), let s = Sensors(ec: ec) {
+        } else if mode != "compal-pmc2", let ec = try? vpc.readEC(), let s = Sensors(ec: ec) {
             result = s
         } else {
             result = Sensors()
+        }
+
+        // Compatibility fallback on Compal PMC2 with kext 1.5.0 (before kext 1.6.0 adds MB/Charger/BattV/BattI
+        // directly to selector 3): extract TSR3(0x5E), TSR4(0x59), B1VT(0x64..0x65), B1CR(0x66..0x67) from ECF2.
+        if mode == "compal-pmc2",
+           (result.mbTempC == nil || result.chargerTempC == nil || result.battVoltageMV == nil || result.battCurrentMA == nil),
+           let ec = try? vpc.readEC(), ec.count >= 0xC0 {
+            let tsr3 = Int(ec[0x5E])
+            if result.mbTempC == nil && (1...120).contains(tsr3) { result.mbTempC = tsr3 }
+            let tsr4 = Int(ec[0x59])
+            if result.chargerTempC == nil && (1...120).contains(tsr4) { result.chargerTempC = tsr4 }
+            let b1vt = Int(ec[0x64]) | (Int(ec[0x65]) << 8)
+            if result.battVoltageMV == nil && (5000...25000).contains(b1vt) { result.battVoltageMV = b1vt }
+            let b1cr = Int(Int16(bitPattern: UInt16(ec[0x66]) | (UInt16(ec[0x67]) << 8)))
+            if result.battCurrentMA == nil && (-15000...15000).contains(b1cr) { result.battCurrentMA = b1cr }
         }
 
         if result.cpuTempC == nil || result.gpuTempC == nil || !result.hasFans,

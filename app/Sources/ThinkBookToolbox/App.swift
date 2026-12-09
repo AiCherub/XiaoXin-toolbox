@@ -90,6 +90,10 @@ struct ThinkBookToolboxApp: App {
 struct ToolboxView: View {
     @EnvironmentObject var model: ToolboxModel
     @AppStorage(PanelAppearance.key) private var appearanceRaw = PanelAppearance.auto.rawValue
+    @State private var showTempChart = false
+    @State private var showFanChart = false
+    @State private var hoveredTempRow = false
+    @State private var hoveredFanRow = false
     private var appearance: PanelAppearance { PanelAppearance(rawValue: appearanceRaw) ?? .auto }
 
     var body: some View {
@@ -104,7 +108,7 @@ struct ToolboxView: View {
             }
             performanceCard
             soundCard
-            keyboardCard
+            controlsCard
             if let err = model.lastError {
                 Text(err).font(.caption).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
             }
@@ -152,17 +156,68 @@ struct ToolboxView: View {
             } else {
                 Text("Not available").foregroundStyle(.secondary)
             }
-            // Temperatures and fans together, below the modes.
-            if let s = model.sensors, !s.isEmpty {
+            // Temperatures and fans together, below the modes. Click either row to expand its history chart.
+            if let s = model.sensors, s.hasTemperature || s.hasFans {
                 PanelDivider()
                 if s.hasTemperature {
                     let parts = [
+                        s.mbTempC.map { "MB \($0)°C" },
                         s.cpuTempC.map { "CPU \($0)°C" },
                         s.gpuTempC.flatMap { $0 > 0 ? "GPU \($0)°C" : nil }
                     ].compactMap { $0 }
-                    PanelRow(title: "Temperature", symbol: "thermometer.medium", color: .red, bold: false) {
-                        Text(verbatim: parts.joined(separator: " · "))
-                            .monospacedDigit().foregroundStyle(.secondary)
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.2)) { showTempChart.toggle() }
+                    } label: {
+                        PanelRow(title: "Temperature", symbol: "thermometer.medium", color: .red, bold: false) {
+                            HStack(spacing: 5) {
+                                Text(verbatim: parts.joined(separator: " · "))
+                                    .monospacedDigit()
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.8)
+                                Image(systemName: "chevron.down")
+                                    .font(.system(size: 9.5, weight: .semibold))
+                                    .foregroundStyle(.tertiary)
+                                    .rotationEffect(.degrees(showTempChart ? 180 : 0))
+                            }
+                        }
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 3)
+                        .background(
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .fill(Color.primary.opacity(hoveredTempRow ? 0.06 : 0))
+                        )
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.horizontal, -4)
+                    .onHover { hoveredTempRow = $0 }
+
+                    if showTempChart {
+                        SensorTrendChart(
+                            series: [
+                                TrendSeries(
+                                    label: "MB",
+                                    color: .green,
+                                    values: model.sensorHistory.map { $0.mbTempC.map(Double.init) }
+                                ),
+                                TrendSeries(
+                                    label: "CPU",
+                                    color: .red,
+                                    values: model.sensorHistory.map { $0.cpuTempC.map(Double.init) }
+                                ),
+                                TrendSeries(
+                                    label: "GPU",
+                                    color: .orange,
+                                    values: model.sensorHistory.map { $0.gpuTempC.map(Double.init) }
+                                ),
+                            ],
+                            sampleSpanSeconds: model.historySpanSeconds,
+                            unitSuffix: "°C",
+                            minBaseline: 20,
+                            stepSize: 10
+                        )
+                        .transition(.opacity.combined(with: .move(edge: .top)))
                     }
                 }
                 if s.hasFans {
@@ -170,12 +225,54 @@ struct ToolboxView: View {
                         s.fan1RPM.map { "FAN1 \(rpm($0))" },
                         s.fan2RPM.map { "FAN2 \(rpm($0))" }
                     ].compactMap { $0 }
-                    PanelRow(title: "Fans", symbol: "fan.fill", color: .teal, bold: false) {
-                        Text(verbatim: fans.joined(separator: " · "))
-                            .monospacedDigit()
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.85)
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.2)) { showFanChart.toggle() }
+                    } label: {
+                        PanelRow(title: "Fans", symbol: "fan.fill", color: .teal, bold: false) {
+                            HStack(spacing: 5) {
+                                Text(verbatim: fans.joined(separator: " · "))
+                                    .monospacedDigit()
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.85)
+                                Image(systemName: "chevron.down")
+                                    .font(.system(size: 9.5, weight: .semibold))
+                                    .foregroundStyle(.tertiary)
+                                    .rotationEffect(.degrees(showFanChart ? 180 : 0))
+                            }
+                        }
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 3)
+                        .background(
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .fill(Color.primary.opacity(hoveredFanRow ? 0.06 : 0))
+                        )
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.horizontal, -4)
+                    .onHover { hoveredFanRow = $0 }
+
+                    if showFanChart {
+                        SensorTrendChart(
+                            series: [
+                                TrendSeries(
+                                    label: "FAN1",
+                                    color: .teal,
+                                    values: model.sensorHistory.map { $0.fan1RPM.map(Double.init) }
+                                ),
+                                TrendSeries(
+                                    label: "FAN2",
+                                    color: .blue,
+                                    values: model.sensorHistory.map { $0.fan2RPM.map(Double.init) }
+                                ),
+                            ],
+                            sampleSpanSeconds: model.historySpanSeconds,
+                            unitSuffix: "",
+                            minBaseline: 0,
+                            stepSize: 1000
+                        )
+                        .transition(.opacity.combined(with: .move(edge: .top)))
                     }
                 }
             }
@@ -226,22 +323,30 @@ struct ToolboxView: View {
         }
     }
 
-    private var keyboardCard: some View {
-        PanelCard {
-            if let v = model.state.fnLock {
-                PanelRow(title: "Fn lock", subtitle: "Use F1–F12 without holding Fn", symbol: "keyboard.fill", color: .blue) {
-                    Toggle("", isOn: Binding(get: { v }, set: model.setFnLock)).labelsHidden().toggleStyle(.switch)
-                }
-            }
-            if let level = model.state.keyboardBacklight, !model.state.keyboardBacklightLevels.isEmpty {
-                PanelDivider()
-                PanelRow(title: "Backlight", symbol: "light.max", color: .indigo, bold: false) {
-                    Picker("", selection: Binding(get: { level }, set: model.setBacklight)) {
-                        ForEach(model.state.keyboardBacklightLevels) { Text($0.title).tag($0) }
+    @ViewBuilder
+    private var controlsCard: some View {
+        if model.state.rapidCharge != nil || model.state.conservationMode != nil || model.state.fnLock != nil {
+            PanelCard {
+                if let v = model.state.rapidCharge {
+                    PanelRow(title: "Rapid charge", subtitle: "Turns conservation mode off",
+                             symbol: "bolt.fill", color: .orange) {
+                        Toggle("", isOn: Binding(get: { v }, set: model.setRapidCharge))
+                            .labelsHidden().toggleStyle(.switch)
                     }
-                    .labelsHidden()
-                    .pickerStyle(.segmented)
-                    .fixedSize()
+                    .help(Text("Faster charging; turns conservation mode off"))
+                }
+                if let v = model.state.conservationMode {
+                    PanelRow(title: "Conservation mode", subtitle: "Stops charging at about 60%",
+                             symbol: "battery.75percent", color: .green) {
+                        Toggle("", isOn: Binding(get: { v }, set: model.setConservation))
+                            .labelsHidden().toggleStyle(.switch)
+                    }
+                    .help(Text("Stops charging at about 60% to extend battery life"))
+                }
+                if let v = model.state.fnLock {
+                    PanelRow(title: "Fn lock", subtitle: "Use F1–F12 without holding Fn", symbol: "keyboard.fill", color: .blue) {
+                        Toggle("", isOn: Binding(get: { v }, set: model.setFnLock)).labelsHidden().toggleStyle(.switch)
+                    }
                 }
             }
         }

@@ -9,8 +9,9 @@ import WidgetKit
 final class ToolboxModel: ObservableObject {
     @Published private(set) var state = ToolboxState() { didSet { publishWidget() } }
     @Published private(set) var battery: BatteryInfo?
-    /// CPU/GPU temperature and fans from the EC (nil with kext < 1.2.0).
+    /// Motherboard/CPU/GPU/Charger temperatures and fans from the EC.
     @Published private(set) var sensors: Sensors? { didSet { publishWidget() } }
+    @Published private(set) var sensorHistory: [SensorSample] = []
     @Published private(set) var machine = MachineInfo.read()
     @Published private(set) var driverError: String?
     @Published var lastError: String?
@@ -31,8 +32,14 @@ final class ToolboxModel: ObservableObject {
     var onHardwareEventForRecorder: ((ShortcutBinding) -> Bool)?
 
     private var device: ThinkBook?
+    private var batteryIdentity: ECBatteryIdentity?
+    private var inferredBacklight: KeyboardBacklight = .off
+    private var pendingBacklightSync = false
+    private var lastExternalConnected: Bool?
+    private var suppressFnLockHUDUntil: Date = .distantPast
+    private var suppressPerformanceHUDUntil: Date = .distantPast
+    private var delayedSyncWork: DispatchWorkItem?
     private var timer: Timer?
-    private var muteSync: MuteSync?
     private var hotkeyTimer: Timer?
     private var vpcEvents: KextEventListener?
     private var vpcBitEvents: KextEventListener?
@@ -41,22 +48,12 @@ final class ToolboxModel: ObservableObject {
     private let airplane = AirplaneModeController()
     /// Firmware event id (EC0.WEID) the VPC device reports for Fn+Q (EC query _Q44).
     static let fnQEvent: UInt32 = 0xF4
-    @Published private(set) var muteLightsAvailable = false
-    @Published var syncMuteKeys: Bool {
-        didSet { UserDefaults.standard.set(syncMuteKeys, forKey: "syncMuteKeys"); updateMuteSync() }
-    }
-
-    /// Read from macOS's shortcut settings, so it also reflects changes made in System Settings.
-    @Published private(set) var screenshotKeys = ScreenshotKeys.isOn
-    func setScreenshotKeys(_ on: Bool) {
-        ScreenshotKeys.set(on)
-        screenshotKeys = ScreenshotKeys.isOn
-    }
+    private static let maxHistorySamples = 72
 
     init() {
         reapplyPerformanceAtLaunch = UserDefaults.standard.bool(forKey: "reapplyPerformance")
-        syncMuteKeys = UserDefaults.standard.object(forKey: "syncMuteKeys") as? Bool ?? true
         connect()
+        lastExternalConnected = currentACConnected()
         if reapplyPerformanceAtLaunch,
            let raw = UserDefaults.standard.string(forKey: "performanceMode"),
            let mode = PerformanceMode(rawValue: raw) {
@@ -210,9 +207,15 @@ final class ToolboxModel: ObservableObject {
 
     func connect() {
         do {
-            device = try ThinkBook()
+            let d = try ThinkBook()
+            device = d
             driverError = nil
-            updateMuteSync()
+            if batteryIdentity == nil {
+                batteryIdentity = d.readBatteryIdentity()
+            }
+            if let enabled = d.readTouchpadEnabled() {
+                touchpadDisabled = !enabled
+            }
         } catch {
             device = nil
             driverError = "\(error)"
@@ -221,14 +224,51 @@ final class ToolboxModel: ObservableObject {
 
     func refresh() {
         if device == nil { connect() }
-        battery = BatteryInfo.read()
-        screenshotKeys = ScreenshotKeys.isOn
+        let newSensors: Sensors?
         if let d = device {
             updateState(d.readState())
-            sensors = d.readSensors()
+            newSensors = d.readSensors()
+            if batteryIdentity == nil {
+                batteryIdentity = d.readBatteryIdentity()
+            }
+            if let enabled = d.readTouchpadEnabled() {
+                touchpadDisabled = !enabled
+            }
         } else {
-            sensors = Sensors.readFromSMC()
+            newSensors = Sensors.readFromSMC()
         }
+        sensors = newSensors
+        let newBattery = BatteryInfo.read(identity: batteryIdentity, sensors: newSensors)
+        battery = newBattery
+        if let ext = device?.readACPresent() ?? newBattery?.externalConnected {
+            lastExternalConnected = ext
+        }
+        if let s = newSensors, s.hasTemperature || s.hasFans {
+            appendSensorHistory(s)
+        }
+    }
+
+    private func appendSensorHistory(_ s: Sensors) {
+        let now = Date()
+        if let last = sensorHistory.last, now.timeIntervalSince(last.time) < 2.0 {
+            return
+        }
+        sensorHistory.append(SensorSample(
+            time: now,
+            mbTempC: s.mbTempC,
+            cpuTempC: s.cpuTempC,
+            gpuTempC: s.gpuTempC.flatMap { $0 > 0 ? $0 : nil },
+            fan1RPM: s.fan1RPM,
+            fan2RPM: s.fan2RPM
+        ))
+        if sensorHistory.count > Self.maxHistorySamples {
+            sensorHistory.removeFirst(sensorHistory.count - Self.maxHistorySamples)
+        }
+    }
+
+    var historySpanSeconds: Int {
+        guard let first = sensorHistory.first, let last = sensorHistory.last else { return 0 }
+        return max(0, Int(last.time.timeIntervalSince(first.time).rounded()))
     }
 
     // MARK: Hotkey popups
@@ -270,15 +310,7 @@ final class ToolboxModel: ObservableObject {
     }
 
     private func applyShortcuts() {
-        var effective = shortcuts
-        // Preserve ThinkBook 16p Gen 4's SSDT-PS2K-MicMute (F4 -> F20) out of the box when no
-        // custom mic-mute shortcut is configured and another action hasn't claimed F20.
-        if syncMuteKeys,
-           effective[.toggleMicMute] == nil,
-           !effective.values.contains(.legacyMicMuteF20) {
-            effective[.toggleMicMute] = .legacyMicMuteF20
-        }
-        hotKeyCenter.apply(effective)
+        hotKeyCenter.apply(shortcuts)
         failedShortcuts = hotKeyCenter.failedActions.filter { shortcuts[$0] != nil }
     }
 
@@ -323,10 +355,6 @@ final class ToolboxModel: ObservableObject {
         applyShortcuts()
     }
 
-    func flipTouchpadState() {
-        touchpadDisabled.toggle()
-    }
-
     func cyclePerformanceMode() {
         if state.performanceMode == nil { refresh() }
         guard let current = state.performanceMode else { return }
@@ -343,13 +371,16 @@ final class ToolboxModel: ObservableObject {
 
         case .toggleMicMute:
             AudioMute.toggle(input: true)
-            muteSync?.reassert()
             if let muted = AudioMute.isMuted(input: true) {
                 HUD.shared.show(.mic(muted: muted))
             }
 
         case .touchpadNotice:
-            touchpadDisabled.toggle()
+            if let enabled = device?.readTouchpadEnabled() {
+                touchpadDisabled = !enabled
+            } else {
+                touchpadDisabled.toggle()
+            }
             HUD.shared.show(.touchpad(disabled: touchpadDisabled))
 
         case .airplaneMode:
@@ -404,15 +435,92 @@ final class ToolboxModel: ObservableObject {
         return nil
     }
 
-    private func updateState(_ new: ToolboxState) {
+    private func currentACConnected() -> Bool? {
+        device?.readACPresent() ?? BatteryInfo.read()?.externalConnected
+    }
+
+    private func mergeInferredBacklight(_ raw: ToolboxState, allowSync: Bool) -> ToolboxState {
+        guard raw.keyboardBacklightInferred3Level else { return raw }
+        var s = raw
+        let hwOn = (raw.keyboardBacklight != .off)
+        if !hwOn {
+            if inferredBacklight != .off {
+                if allowSync || pendingBacklightSync {
+                    pendingBacklightSync = false
+                    inferredBacklight = .off
+                } else {
+                    // Defer 1 poll tick so the ~1 ms VPC bit 1/12 event from Fn+Space handles High -> Off cleanly.
+                    pendingBacklightSync = true
+                }
+            } else {
+                pendingBacklightSync = false
+            }
+        } else if inferredBacklight == .off {
+            if allowSync || pendingBacklightSync {
+                pendingBacklightSync = false
+                inferredBacklight = .low
+            } else {
+                // Defer 1 poll tick so the ~1 ms VPC bit 1/12 event from Fn+Space handles Off -> Low cleanly.
+                pendingBacklightSync = true
+            }
+        } else {
+            // Preserve Low vs High on non-hotkey polls (same as YogaSMC IdeaVPC::updateKeyboard(false)).
+            pendingBacklightSync = false
+        }
+        s.keyboardBacklight = inferredBacklight
+        return s
+    }
+
+    private func updateState(_ rawNew: ToolboxState) {
         let old = state
+        let isInitial = (old.rawHALS == nil && old.keyboardBacklight == nil)
+        let new = mergeInferredBacklight(rawNew, allowSync: isInitial)
         guard new != old else { return }
         state = new
-        if let on = new.fnLock, let was = old.fnLock, on != was { HUD.shared.show(.fnLock(on)) }
-        if let l = new.keyboardBacklight, let was = old.keyboardBacklight, l != was {
+        let now = Date()
+        if now >= suppressFnLockHUDUntil, let on = new.fnLock, let was = old.fnLock, on != was {
+            HUD.shared.show(.fnLock(on))
+        }
+        if !new.keyboardBacklightInferred3Level,
+           let l = new.keyboardBacklight, let was = old.keyboardBacklight, l != was {
             HUD.shared.show(.backlight(l, levels: new.keyboardBacklightLevels))
         }
-        if let m = new.performanceMode, let was = old.performanceMode, m != was { HUD.shared.show(.power(m)) }
+        if now >= suppressPerformanceHUDUntil, let m = new.performanceMode, let was = old.performanceMode, m != was {
+            HUD.shared.show(.power(m))
+        }
+    }
+
+    /// YogaSMC-style Fn+Space 3-level tracking via VPC bit 1 / bit 12 + HALS KLST (0 -> 1 -> 2 -> 0).
+    private func handleBacklightVPCBitEvent(bit: UInt16) {
+        if bit == 1 {
+            // VPC bit 1 is shared with AC plug/unplug on IdeaPad/XiaoXin; ignore AC state changes.
+            let extNow = currentACConnected()
+            if let prev = lastExternalConnected, let cur = extNow, prev != cur {
+                lastExternalConnected = cur
+                return
+            }
+            if let cur = extNow { lastExternalConnected = cur }
+        }
+
+        guard let d = device else { return }
+        var fresh = d.readState()
+        guard fresh.keyboardBacklightInferred3Level else { return }
+
+        pendingBacklightSync = false
+        let previous = inferredBacklight
+        let hwOn = (fresh.keyboardBacklight != .off)
+        let next: KeyboardBacklight
+        if !hwOn {
+            next = .off
+        } else {
+            next = (previous == .off) ? .low : .high
+        }
+        // Guard against any non-backlight VPC bit 1 firing while backlight remains off.
+        if next == previous { return }
+        inferredBacklight = next
+        fresh.keyboardBacklight = next
+        state = fresh
+        HUD.shared.show(.backlight(next, levels: fresh.keyboardBacklightLevels))
     }
 
     /// Hardware VPC event (e.g. Fn+Q -> WEID 0xF4). Supports recorder capture, custom bindings,
@@ -432,8 +540,13 @@ final class ToolboxModel: ObservableObject {
     /// Hardware IdeaPad/ThinkBook VPC bitmask event (from VPCR/VPCW).
     private func handleVPCBitEvent(_ packed: UInt32) {
         let parsed = ShortcutBinding.fromVPCBit(packed: packed)
-        // Ignore AC/brightness/backlight bits (1, 4, 12) so they don't hijack shortcut recording.
-        if parsed.bit == 1 || parsed.bit == 4 || parsed.bit == 12 { return }
+        // Bit 1 / Bit 12 carry Fn+Space keyboard backlight changes (YogaSMC IdeaVPC pattern).
+        if parsed.bit == 1 || parsed.bit == 12 {
+            handleBacklightVPCBitEvent(bit: parsed.bit)
+            return
+        }
+        // Ignore screen brightness bit 4 so it doesn't hijack shortcut recording.
+        if parsed.bit == 4 { return }
 
         if let capture = onHardwareEventForRecorder, capture(parsed.binding) { return }
 
@@ -463,38 +576,59 @@ final class ToolboxModel: ObservableObject {
         }
     }
 
-    private func run(_ action: (ThinkBook) throws -> Void) {
+    private func run(_ action: (ThinkBook) throws -> Void, optimistic: ((inout ToolboxState) -> Void)? = nil) {
         guard let d = device else { lastError = driverError; return }
+        var succeeded = false
         do {
             try action(d)
             lastError = nil
+            succeeded = true
         } catch {
             lastError = "\(error)"
         }
-        state = d.readState()
+        var fresh = mergeInferredBacklight(d.readState(), allowSync: true)
+        if succeeded { optimistic?(&fresh) }
+        state = fresh
+        // EC commands (SALS/SBMC/DYTC) may take a few milliseconds to commit; silently re-sync shortly after.
+        delayedSyncWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            Task { @MainActor in
+                guard let self, let d = self.device else { return }
+                self.state = self.mergeInferredBacklight(d.readState(), allowSync: true)
+            }
+        }
+        delayedSyncWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: work)
     }
 
-    func setConservation(_ on: Bool) { run { try $0.setConservationMode(on) } }
-    func setRapidCharge(_ on: Bool) { run { try $0.setRapidCharge(on) } }
-    func setFnLock(_ on: Bool) { run { try $0.setFnLock(on) } }
-    func setAlwaysOnUSB(_ on: Bool) { run { try $0.setAlwaysOnUSB(on) } }
-    func setBacklight(_ level: KeyboardBacklight) { run { try $0.setKeyboardBacklight(level) } }
+    func setConservation(_ on: Bool) {
+        run({ try $0.setConservationMode(on) }, optimistic: {
+            $0.conservationMode = on
+            if on { $0.rapidCharge = false }
+        })
+    }
+
+    func setRapidCharge(_ on: Bool) {
+        run({ try $0.setRapidCharge(on) }, optimistic: {
+            $0.rapidCharge = on
+            if on { $0.conservationMode = false }
+        })
+    }
+
+    func setFnLock(_ on: Bool) {
+        // SALS(0x0E/0x0F) commits asynchronously in the EC; suppress poll-driven HUD for panel clicks.
+        suppressFnLockHUDUntil = Date().addingTimeInterval(2.0)
+        run({ try $0.setFnLock(on) }, optimistic: { $0.fnLock = on })
+    }
+
+    func setAlwaysOnUSB(_ on: Bool) {
+        run({ try $0.setAlwaysOnUSB(on) }, optimistic: { $0.alwaysOnUSB = on })
+    }
 
     func setPerformance(_ mode: PerformanceMode) {
         UserDefaults.standard.set(mode.rawValue, forKey: "performanceMode")
-        run { try $0.setPerformanceMode(mode) }
-    }
-
-    /// Mute keys (F1/F4) lights follow macOS's speaker and microphone mute.
-    private func updateMuteSync() {
-        muteSync?.stop(); muteSync = nil
-        applyShortcuts()
-        guard let d = device else { muteLightsAvailable = false; return }
-        let sync = MuteSync(vpc: d.vpc)
-        muteLightsAvailable = sync.available
-        guard syncMuteKeys, sync.available else { return }
-        sync.start()
-        muteSync = sync
+        suppressPerformanceHUDUntil = Date().addingTimeInterval(2.0)
+        run({ try $0.setPerformanceMode(mode) }, optimistic: { $0.performanceMode = mode })
     }
 
     func setLaunchAtLogin(_ on: Bool) {

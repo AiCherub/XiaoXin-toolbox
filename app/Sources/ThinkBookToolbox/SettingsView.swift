@@ -13,7 +13,6 @@ struct SettingsView: View {
         TabView {
             GeneralSettings().tabItem { Label("General", systemImage: "gearshape") }
             ShortcutsSettings().tabItem { Label("Shortcuts", systemImage: "command") }
-            KeyboardSettings().tabItem { Label("Keyboard", systemImage: "keyboard") }
             PowerSettings().tabItem { Label("Battery", systemImage: "battery.75percent") }
         }
         .frame(width: 540)
@@ -212,20 +211,6 @@ private struct ShortcutsSettings: View {
                     }
                 }
 
-                HStack(spacing: 10) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Touchpad popup state")
-                        Text(model.touchpadDisabled ? L("Current: Disabled") : L("Current: Enabled"))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Button("Flip State") {
-                        model.flipTouchpadState()
-                    }
-                    .glassButtonStyle()
-                }
-
                 HStack {
                     Button("Load Lenovo Defaults") {
                         recorder.stop(model: model)
@@ -340,29 +325,6 @@ private struct ShortcutRow: View {
     }
 }
 
-private struct KeyboardSettings: View {
-    @EnvironmentObject var model: ToolboxModel
-
-    var body: some View {
-        Form {
-            if model.muteLightsAvailable {
-                Toggle(isOn: $model.syncMuteKeys) {
-                    Text("Mute keys & lights")
-                    Text("Key lights follow macOS mute")
-                }
-                .help(Text("F1/F4 mute speakers/mic; their lights follow macOS"))
-            }
-            Toggle(isOn: Binding(get: { model.screenshotKeys }, set: model.setScreenshotKeys)) {
-                Text("Screenshot keys")
-                Text("F10 copies an area (uses ⌘⇧S); PrtSc opens the toolbar")
-            }
-            .help(Text("F10 copies an area (takes over ⌘⇧S); PrtSc opens the screenshot toolbar"))
-        }
-        .formStyle(.grouped)
-        .fixedSize(horizontal: false, vertical: true)
-    }
-}
-
 /// Battery readouts and charging options (moved here from the menu bar panel; macOS already
 /// shows the charge in the menu bar).
 private struct PowerSettings: View {
@@ -383,17 +345,33 @@ private struct PowerSettings: View {
                     LabeledContent("Temp") {
                         Text(b.temperatureC.map { String(format: "%.0f°C", $0) } ?? "—").monospacedDigit()
                     }
+                    LabeledContent("Manufacturer") { Text(b.manufacturer ?? "—") }
+                    LabeledContent("Model") { Text(verbatim: b.model ?? "—").monospacedDigit() }
+                    LabeledContent("Chemistry") { Text(verbatim: b.chemistry ?? "—") }
+                    LabeledContent("Manufacture date") { Text(verbatim: b.manufactureDate ?? "—").monospacedDigit() }
+                    LabeledContent("Voltage") {
+                        Text(verbatim: b.voltageMV.map { String(format: "%.2f V", Double($0) / 1000.0) } ?? "—")
+                            .monospacedDigit()
+                    }
+                    LabeledContent("Current") {
+                        Text(verbatim: b.amperageMA.map { ($0 > 0 ? "+\($0)" : "\($0)") + " mA" } ?? "—")
+                            .monospacedDigit()
+                    }
                 } else {
                     Text("No AppleSmartBattery data (install SMCBatteryManager).").foregroundStyle(.secondary)
+                }
+                LabeledContent("Charger IC temp") {
+                    Text(verbatim: model.sensors?.chargerTempC.map { "\($0)°C" } ?? "—")
+                        .monospacedDigit()
                 }
             }
             Section {
                 if let v = model.state.conservationMode {
                     Toggle(isOn: Binding(get: { v }, set: model.setConservation)) {
                         Text("Conservation mode")
-                        Text("Stops charging at about 80%")
+                        Text("Stops charging at about 60%")
                     }
-                    .help(Text("Stops charging at about 80% to extend battery life"))
+                    .help(Text("Stops charging at about 60% to extend battery life"))
                 }
                 if let v = model.state.rapidCharge {
                     Toggle(isOn: Binding(get: { v }, set: model.setRapidCharge)) {
@@ -405,7 +383,7 @@ private struct PowerSettings: View {
                 if let usb = model.state.alwaysOnUSB {
                     Toggle(isOn: Binding(get: { usb }, set: model.setAlwaysOnUSB)) {
                         Text("Always-on USB")
-                        Text("Charges USB devices during sleep")
+                        Text("Continues charging USB devices during sleep and shutdown")
                     }
                 }
             }

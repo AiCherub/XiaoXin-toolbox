@@ -13,8 +13,6 @@ tbctl — XiaoXin Toolbox command line
   tbctl perf saving|cooling|extreme
   tbctl raw GBMD|HALS|DYTC|KBLC|SBMC|SALS [hex-arg]   (driver whitelist still applies)
   tbctl keys                                    print Lenovo special-key codes as you press them (Ctrl-C to stop)
-  tbctl led speaker|mic on|off                  set a mute-key light
-  tbctl screenshot-keys [on|off]                F10 = area to clipboard (⌘⇧S), PrtSc (F13) = screenshot toolbar
   tbctl ec [watch [seconds]]                    EC RAM dump (kext 1.2+); watch highlights bytes that change
 """
 
@@ -36,13 +34,6 @@ func show(_ v: Bool?) -> String { v.map { $0 ? "on" : "off" } ?? "unsupported" }
 let args = Array(CommandLine.arguments.dropFirst())
 guard let cmd = args.first else { fail(usage) }
 
-// Screenshot keys helper doesn't need the VPC driver.
-if cmd == "screenshot-keys" {
-    if let a = args.dropFirst().first { ScreenshotKeys.set(onOff(a)) }
-    print("screenshot keys: \(ScreenshotKeys.isOn ? "on" : "off")")
-    exit(0)
-}
-
 let machine = MachineInfo.read()
 let tb: ThinkBook
 do { tb = try ThinkBook() } catch { fail("error: \(error)") }
@@ -59,12 +50,30 @@ do {
         print("Fn lock           \(show(s.fnLock))")
         print("Kbd backlight     \(s.keyboardBacklight?.title ?? "unsupported")")
         print("Power mode        \(s.performanceMode?.title ?? "unsupported")\(s.dytcVersion.map { "  (DYTC v\($0))" } ?? "")")
-        if let b = BatteryInfo.read() {
-            print("Battery           \(b.percent.map { "\($0)%" } ?? "?")  health \(b.healthPercent.map { "\($0)%" } ?? "?")  cycles \(b.cycleCount.map(String.init) ?? "?")")
+        let sensors = tb.readSensors()
+        let battId = tb.readBatteryIdentity()
+        if let tp = tb.readTouchpadEnabled() {
+            print("Touchpad          \(tp ? "enabled" : "disabled")")
         }
-        if let sensors = tb.readSensors() {
+        if let b = BatteryInfo.read(identity: battId, sensors: sensors) {
+            print("Battery           \(b.percent.map { "\($0)%" } ?? "?")  health \(b.healthPercent.map { "\($0)%" } ?? "?")  cycles \(b.cycleCount.map(String.init) ?? "?")")
+            let meta = [b.manufacturer, b.model, b.chemistry, b.manufactureDate].compactMap { $0 }
+            if !meta.isEmpty {
+                print("Battery info      \(meta.joined(separator: " · "))")
+            }
+            let elec = [
+                b.voltageMV.map { String(format: "%.2f V", Double($0) / 1000.0) },
+                b.amperageMA.map { ($0 >= 0 ? "+\($0)" : "\($0)") + " mA" },
+                sensors?.chargerTempC.map { "Charger IC \($0)°C" }
+            ].compactMap { $0 }
+            if !elec.isEmpty {
+                print("Battery elec      \(elec.joined(separator: " · "))")
+            }
+        }
+        if let sensors {
             if sensors.hasTemperature {
                 let temps = [
+                    sensors.mbTempC.map { "MB \($0)°C" },
                     sensors.cpuTempC.map { "CPU \($0)°C" },
                     sensors.gpuTempC.flatMap { $0 > 0 ? "GPU \($0)°C" : nil }
                 ].compactMap { $0 }
@@ -80,6 +89,9 @@ do {
         }
         if let ecMode = tb.vpc.ecMode() {
             print("EC backend        \(ecMode)")
+        }
+        if let kbdMode = tb.vpc.kbdBacklightMode() {
+            print("Kbd backend       \(kbdMode)")
         }
         let raw = [("GBMD", s.rawGBMD), ("HALS", s.rawHALS), ("DYTC", s.rawDYTC)]
             .map { "\($0.0)=\($0.1.map { "0x" + String($0, radix: 16) } ?? "-")" }
@@ -116,10 +128,6 @@ do {
         if listeners.count < 3 { print("(VPC/WMI events need an updated ThinkBookVPC.kext in EFI)") }
         print("Press keys… (Ctrl-C to stop)"); fflush(stdout)
         withExtendedLifetime(listeners) { dispatchMain() }
-    case "led":
-        guard args.count == 3, ["speaker", "mic"].contains(args[1]) else { fail(usage) }
-        let on = onOff(args[2])
-        try tb.vpc.call(.WMSK, args[1] == "mic" ? (on ? 0x01 : 0x02) : (on ? 0x04 : 0x05))
     case "ec":
         var prev = try tb.vpc.readEC()
         let isCompal = tb.vpc.ecMode() == "compal-pmc2"

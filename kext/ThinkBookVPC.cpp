@@ -42,9 +42,10 @@ static bool argumentAllowed(uint32_t method, uint32_t arg) {
         return arg == 0x03 || arg == 0x05 || arg == 0x07 || arg == 0x08;
 
     case kTBMethodSALS:
-        // 8/9 kbd light on/off, A/B always-on USB on/off, E/F Fn-lock on/off
+        // 8/9 kbd light on/off, A/B always-on USB on/off, E/F Fn-lock on/off,
+        // 12/13 always-on USB in battery mode off/on (note reversed parity verified in CLEC36WW!)
         return arg == 0x08 || arg == 0x09 || arg == 0x0A || arg == 0x0B ||
-               arg == 0x0E || arg == 0x0F;
+               arg == 0x0E || arg == 0x0F || arg == 0x12 || arg == 0x13;
 
     case kTBMethodDYTC: {
         uint32_t cmd = arg & 0x1FF;
@@ -593,8 +594,8 @@ IOReturn local_thinkbook_VPC::readSensors(TBSensorSnapshot *out) {
             out->fan1RPM = (uint16_t)b[0x06] * 100U;
             out->fan2RPM = (uint16_t)b[0xFE] * 100U;
         } else if (ecState == 2) {
-            uint8_t ctmp = 0, gput = 0;
-            uint16_t fan1 = 0, fan2 = 0;
+            uint8_t ctmp = 0, gput = 0, tsr3 = 0, tsr4 = 0;
+            uint16_t fan1 = 0, fan2 = 0, b1vt = 0, b1cr = 0;
             if (pmc2ReadByte(kTBPMC2CmdReadECF2, kTBCompalCTMPOffset, &ctmp) && ctmp >= 1 && ctmp <= 120) {
                 out->flags |= kTBSensorFlagCpuTemp;
                 out->cpuTempC = ctmp;
@@ -602,6 +603,25 @@ IOReturn local_thinkbook_VPC::readSensors(TBSensorSnapshot *out) {
             if (pmc2ReadByte(kTBPMC2CmdReadECF2, kTBCompalGPUTOffset, &gput) && gput >= 1 && gput <= 120) {
                 out->flags |= kTBSensorFlagGpuTemp;
                 out->gpuTempC = gput;
+            }
+            if (pmc2ReadByte(kTBPMC2CmdReadECF2, kTBCompalTSR3Offset, &tsr3) && tsr3 >= 1 && tsr3 <= 120) {
+                out->flags |= kTBSensorFlagMbTemp;
+                out->mbTempC = tsr3;
+            }
+            if (pmc2ReadByte(kTBPMC2CmdReadECF2, kTBCompalTSR4Offset, &tsr4) && tsr4 >= 1 && tsr4 <= 120) {
+                out->flags |= kTBSensorFlagChargerTemp;
+                out->chargerTempC = tsr4;
+            }
+            if (pmc2ReadWordLE(kTBPMC2CmdReadECF2, kTBCompalB1VTOffset, &b1vt) && b1vt >= 5000 && b1vt <= 25000) {
+                out->flags |= kTBSensorFlagBattVolt;
+                out->battVoltageMV = (int32_t)b1vt;
+            }
+            if (pmc2ReadWordLE(kTBPMC2CmdReadECF2, kTBCompalB1CROffset, &b1cr)) {
+                int16_t signedMA = (int16_t)b1cr;
+                if (signedMA >= -15000 && signedMA <= 15000) {
+                    out->flags |= kTBSensorFlagBattCurr;
+                    out->battCurrentMA = (int32_t)signedMA;
+                }
             }
             if (pmc2ReadWordLE(kTBPMC2CmdReadExt, kTBCompalFan1Offset, &fan1) && fan1 <= 15000) {
                 out->flags |= kTBSensorFlagFan1;
@@ -615,6 +635,239 @@ IOReturn local_thinkbook_VPC::readSensors(TBSensorSnapshot *out) {
         }
     }
     IOLockUnlock(lock);
+    return r;
+}
+
+IOReturn local_thinkbook_VPC::readTouchpadState(uint32_t *out) {
+    if (!out) return kIOReturnBadArgument;
+    if (!hasVPCBitEvents) return kIOReturnUnsupported;
+    uint32_t data = 0;
+    IOLockLock(lock);
+    bool ok = readVPCECData(kTBVPCCmdRTouchpad, &data);
+    int hw = ok ? (data ? 1 : 0) : -1;
+    if (ok) lastTouchpadHW = hw;
+    IOLockUnlock(lock);
+    if (!ok) return kIOReturnIOError;
+    *out = (uint32_t)hw;
+    return kIOReturnSuccess;
+}
+
+// ---------------------------------------------------------------------------
+// ITE IT8227E independent I2EC / SMFI bridge for 3-level keyboard backlight
+// ---------------------------------------------------------------------------
+uint8_t local_thinkbook_VPC::i2ecReadRaw(int mode, uint16_t port, uint16_t addr) {
+    if (mode == 1) {
+        // SuperIO Depth-2 I2EC via 0x2E/0x2F (or 0x4E/0x4F): D2ADR=0x2E, D2DAT=0x2F
+        // I2EC registers: 0x11 = ADDR_H, 0x10 = ADDR_L, 0x12 = DATA
+        uint16_t dataPort = (uint16_t)(port + 1);
+        outb(port, 0x2E); outb(dataPort, 0x11);
+        outb(port, 0x2F); outb(dataPort, (uint8_t)(addr >> 8));
+        outb(port, 0x2E); outb(dataPort, 0x10);
+        outb(port, 0x2F); outb(dataPort, (uint8_t)(addr & 0xFF));
+        outb(port, 0x2E); outb(dataPort, 0x12);
+        outb(port, 0x2F);
+        return inb(dataPort);
+    } else if (mode == 2) {
+        // LDN 0x0F SMFI direct I2EC I/O window (base+1=ADDR_H, base+2=ADDR_L, base+3=DATA)
+        outb((uint16_t)(port + 1), (uint8_t)(addr >> 8));
+        outb((uint16_t)(port + 2), (uint8_t)(addr & 0xFF));
+        return inb((uint16_t)(port + 3));
+    }
+    return 0xFF;
+}
+
+void local_thinkbook_VPC::i2ecWriteKbdByte(uint16_t offset, uint8_t val) {
+    // Hard whitelist: only the 3 verified CLEC36WW keyboard backlight SRAM bytes may ever be written.
+    if (i2ecState != 1 && i2ecState != 2) return;
+    if (offset != kTBCompalKbdDutyOffset && offset != kTBCompalKbdLevelOffset && offset != kTBCompalKbdSavedOffset)
+        return;
+    if (offset == kTBCompalKbdLevelOffset && val > 2) return;
+    if ((offset == kTBCompalKbdDutyOffset || offset == kTBCompalKbdSavedOffset) &&
+        val != 0 && val != 50 && val != 100) return;
+
+    uint16_t addr = (uint16_t)(i2ecRamBase + offset);
+    if (i2ecState == 1) {
+        uint16_t dataPort = (uint16_t)(i2ecPort + 1);
+        outb(i2ecPort, 0x2E); outb(dataPort, 0x11);
+        outb(i2ecPort, 0x2F); outb(dataPort, (uint8_t)(addr >> 8));
+        outb(i2ecPort, 0x2E); outb(dataPort, 0x10);
+        outb(i2ecPort, 0x2F); outb(dataPort, (uint8_t)(addr & 0xFF));
+        outb(i2ecPort, 0x2E); outb(dataPort, 0x12);
+        outb(i2ecPort, 0x2F); outb(dataPort, val);
+    } else if (i2ecState == 2) {
+        outb((uint16_t)(i2ecPort + 1), (uint8_t)(addr >> 8));
+        outb((uint16_t)(i2ecPort + 2), (uint8_t)(addr & 0xFF));
+        outb((uint16_t)(i2ecPort + 3), val);
+    }
+}
+
+bool local_thinkbook_VPC::verifyCompalI2ECBackend(int mode, uint16_t port, uint16_t ramBase,
+                                                  uint16_t pmc2B1DC, uint8_t pmc2CTMP, uint8_t pmc2HALS0) {
+    // Cross-check 6 independent invariants before trusting this channel:
+    // 1) B1DC (0x0376..0x0377) exact 16-bit match against PMC2
+    uint8_t b1dcLo = i2ecReadRaw(mode, port, (uint16_t)(ramBase + 0x0300 + kTBCompalB1DCOffset));
+    uint8_t b1dcHi = i2ecReadRaw(mode, port, (uint16_t)(ramBase + 0x0300 + kTBCompalB1DCOffset + 1));
+    uint16_t b1dc = (uint16_t)((uint32_t)b1dcLo | ((uint32_t)b1dcHi << 8));
+    if (pmc2B1DC != 0 && b1dc != pmc2B1DC) return false;
+
+    // 2) CTMP (0x03B4) matches PMC2 within +-2 C
+    uint8_t ctmp = i2ecReadRaw(mode, port, (uint16_t)(ramBase + 0x0300 + kTBCompalCTMPOffset));
+    int diff = (int)ctmp - (int)pmc2CTMP;
+    if (diff < 0) diff = -diff;
+    if (ctmp < 1 || ctmp > 120 || diff > 2) return false;
+
+    // 3) HALS0 (0x03B0) exact byte match against PMC2
+    uint8_t hals0 = i2ecReadRaw(mode, port, (uint16_t)(ramBase + 0x0300 + kTBCompalHALS0Offset));
+    if (hals0 != pmc2HALS0) return false;
+
+    // 4-6) Keyboard backlight SRAM invariants (0x0C21 level, 0x0C20 duty, 0x0C24 saved duty)
+    uint8_t lvl = i2ecReadRaw(mode, port, (uint16_t)(ramBase + kTBCompalKbdLevelOffset));
+    uint8_t duty = i2ecReadRaw(mode, port, (uint16_t)(ramBase + kTBCompalKbdDutyOffset));
+    uint8_t saved = i2ecReadRaw(mode, port, (uint16_t)(ramBase + kTBCompalKbdSavedOffset));
+    if (lvl > 2) return false;
+    if (duty != 0 && duty != 50 && duty != 100) return false;
+    if (saved != 0 && saved != 50 && saved != 100) return false;
+
+    bool klst = ((hals0 >> 5) & 1) != 0;
+    if (!klst && (lvl != 0 || duty != 0)) return false;
+    if (klst && (lvl == 0 || saved == 0)) return false;
+
+    i2ecState = mode;
+    i2ecPort = port;
+    i2ecRamBase = ramBase;
+    setProperty("KbdBacklightMode", mode == 1 ? "compal-i2ec-d2" : "compal-smfi-200");
+    LOG("Compal KBD 3-level verified: mode=%d port=0x%x base=0x%x (lvl=%u duty=%u saved=%u)",
+        mode, port, ramBase, lvl, duty, saved);
+    return true;
+}
+
+IOReturn local_thinkbook_VPC::probeCompalI2EC() {
+    if (i2ecState == 1 || i2ecState == 2) return kIOReturnSuccess;
+    if (i2ecState == -1) return kIOReturnUnsupported;
+
+    // Only run on verified Compal PMC2 laptops without ACPI KBLC.
+    if (mapEC() != kIOReturnSuccess || ecState != 2 || hasMethod(kTBMethodKBLC)) {
+        i2ecState = -1;
+        setProperty("KbdBacklightMode", hasMethod(kTBMethodKBLC) ? "acpi-kblc" : "sals-2level");
+        return kIOReturnUnsupported;
+    }
+
+    uint16_t pmc2B1DC = 0;
+    uint8_t pmc2CTMP = 0, pmc2HALS0 = 0;
+    if (!pmc2ReadWordLE(kTBPMC2CmdReadECF2, kTBCompalB1DCOffset, &pmc2B1DC) ||
+        !pmc2ReadByte(kTBPMC2CmdReadECF2, kTBCompalCTMPOffset, &pmc2CTMP) ||
+        !pmc2ReadByte(kTBPMC2CmdReadECF2, kTBCompalHALS0Offset, &pmc2HALS0) ||
+        pmc2CTMP < 1 || pmc2CTMP > 120) {
+        i2ecState = -1;
+        setProperty("KbdBacklightMode", "sals-2level");
+        return kIOReturnUnsupported;
+    }
+
+    const uint16_t ramBases[] = {0x0000, 0xC000};
+
+    // 1) Try ITE SuperIO Depth-2 I2EC (0x2E/0x2F, 0x4E/0x4F) after verifying ITE Chip ID.
+    const uint16_t sioPorts[] = {0x2E, 0x4E};
+    for (uint32_t i = 0; i < 2; i++) {
+        uint16_t p = sioPorts[i];
+        outb(p, 0x20);
+        uint8_t idHi = inb((uint16_t)(p + 1));
+        outb(p, 0x21);
+        uint8_t idLo = inb((uint16_t)(p + 1));
+        if ((idHi == 0x82 || idHi == 0x85 || idHi == 0x89 || idHi == 0x55) && idLo != 0x00 && idLo != 0xFF) {
+            LOG("Compal I2EC: found ITE SuperIO chip 0x%02x%02x at 0x%x", idHi, idLo, p);
+            for (uint32_t b = 0; b < 2; b++) {
+                if (verifyCompalI2ECBackend(1, p, ramBases[b], pmc2B1DC, pmc2CTMP, pmc2HALS0)) {
+                    return kIOReturnSuccess;
+                }
+            }
+        }
+    }
+
+    // 2) Try CLEC36WW LDN 0x0F SMFI indirect I/O window at 0x0200 (0x201=hi, 0x202=lo, 0x203=data).
+    for (uint32_t b = 0; b < 2; b++) {
+        if (verifyCompalI2ECBackend(2, 0x0200, ramBases[b], pmc2B1DC, pmc2CTMP, pmc2HALS0)) {
+            return kIOReturnSuccess;
+        }
+    }
+
+    LOG("Compal KBD 3-level: I2EC/SMFI channel unavailable or locked; falling back to SALS 2-level");
+    i2ecState = -1;
+    setProperty("KbdBacklightMode", "sals-2level");
+    return kIOReturnUnsupported;
+}
+
+IOReturn local_thinkbook_VPC::compalKbdBacklight(uint32_t op, uint32_t level, uint32_t *outLevel) {
+    if (!outLevel || op > 1 || (op == 1 && level > 2)) return kIOReturnBadArgument;
+    if (!hasMethod(kTBMethodSALS)) return kIOReturnUnsupported;
+
+    IOLockLock(lock);
+    IOReturn r = probeCompalI2EC();
+    if (r != kIOReturnSuccess) {
+        IOLockUnlock(lock);
+        return r;
+    }
+
+    if (op == 0) {
+        uint8_t hals0 = 0;
+        bool klst = pmc2ReadByte(kTBPMC2CmdReadECF2, kTBCompalHALS0Offset, &hals0) && (((hals0 >> 5) & 1) != 0);
+        uint8_t lvl = i2ecReadRaw(i2ecState, i2ecPort, (uint16_t)(i2ecRamBase + kTBCompalKbdLevelOffset));
+        uint8_t saved = i2ecReadRaw(i2ecState, i2ecPort, (uint16_t)(i2ecRamBase + kTBCompalKbdSavedOffset));
+        IOLockUnlock(lock);
+        if (lvl > 2) return kIOReturnIOError;
+        if (!klst) {
+            *outLevel = 0;
+        } else if (lvl == 1 || lvl == 2) {
+            *outLevel = (uint32_t)lvl;
+        } else {
+            *outLevel = (saved >= 100) ? 2 : 1;
+        }
+        return kIOReturnSuccess;
+    }
+
+    // op == 1: set 0 (off), 1 (low = 50%), or 2 (high = 100%).
+    if (level == 0) {
+        OSNumber *num = OSNumber::withNumber(0x09ULL, 32);
+        UInt32 out = 0;
+        if (num) {
+            OSObject *params[1] = {num};
+            r = vpc->evaluateInteger("SALS", &out, params, 1);
+            num->release();
+        } else {
+            r = kIOReturnNoMemory;
+        }
+        IOLockUnlock(lock);
+        if (r == kIOReturnSuccess) {
+            publishState();
+            *outLevel = 0;
+        }
+        return r;
+    }
+
+    uint8_t duty = (level == 2) ? 100 : 50;
+    uint8_t hals0 = 0;
+    bool wasOn = pmc2ReadByte(kTBPMC2CmdReadECF2, kTBCompalHALS0Offset, &hals0) && (((hals0 >> 5) & 1) != 0);
+
+    // Pre-set saved duty & level so SALS(0x08)'s 0x0EBE8 handler copies `duty` and keeps `level`.
+    i2ecWriteKbdByte(kTBCompalKbdSavedOffset, duty);
+    i2ecWriteKbdByte(kTBCompalKbdLevelOffset, (uint8_t)level);
+    i2ecWriteKbdByte(kTBCompalKbdDutyOffset, duty);
+
+    if (!wasOn) {
+        OSNumber *num = OSNumber::withNumber(0x08ULL, 32);
+        UInt32 out = 0;
+        if (num) {
+            OSObject *params[1] = {num};
+            r = vpc->evaluateInteger("SALS", &out, params, 1);
+            num->release();
+        } else {
+            r = kIOReturnNoMemory;
+        }
+    }
+    IOLockUnlock(lock);
+    if (r == kIOReturnSuccess) {
+        publishState();
+        *outLevel = level;
+    }
     return r;
 }
 
@@ -795,10 +1048,31 @@ IOReturn local_thinkbook_VPCUserClient::externalMethod(uint32_t selector, IOExte
         return r;
     }
     case kTBSelectorReadSensors: {
-        if (args->scalarInputCount != 0 || !args->structureOutput || args->structureOutputSize < sizeof(TBSensorSnapshot))
+        // Accept both legacy 16-byte buffers (v1.5.0 clients) and full 32-byte TBSensorSnapshot.
+        if (args->scalarInputCount != 0 || !args->structureOutput || args->structureOutputSize < 16)
             return kIOReturnBadArgument;
-        IOReturn r = owner->readSensors((TBSensorSnapshot *)args->structureOutput);
-        if (r == kIOReturnSuccess) args->structureOutputSize = sizeof(TBSensorSnapshot);
+        TBSensorSnapshot snap;
+        IOReturn r = owner->readSensors(&snap);
+        if (r == kIOReturnSuccess) {
+            uint32_t copySize = args->structureOutputSize >= sizeof(TBSensorSnapshot)
+                ? (uint32_t)sizeof(TBSensorSnapshot) : 16U;
+            bcopy(&snap, args->structureOutput, copySize);
+            args->structureOutputSize = copySize;
+        }
+        return r;
+    }
+    case kTBSelectorReadTouchpad: {
+        if (args->scalarInputCount != 0 || args->scalarOutputCount != 1) return kIOReturnBadArgument;
+        uint32_t state = 0;
+        IOReturn r = owner->readTouchpadState(&state);
+        if (r == kIOReturnSuccess) args->scalarOutput[0] = state;
+        return r;
+    }
+    case kTBSelectorCompalKbdBacklight: {
+        if (args->scalarInputCount != 2 || args->scalarOutputCount != 1) return kIOReturnBadArgument;
+        uint32_t outLevel = 0;
+        IOReturn r = owner->compalKbdBacklight((uint32_t)args->scalarInput[0], (uint32_t)args->scalarInput[1], &outLevel);
+        if (r == kIOReturnSuccess) args->scalarOutput[0] = outLevel;
         return r;
     }
     }

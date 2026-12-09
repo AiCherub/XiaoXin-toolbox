@@ -94,9 +94,6 @@ public enum ShortcutBinding: Codable, Equatable, Hashable, Sendable {
         return false
     }
 
-    /// Legacy F20 key produced by `acpi/SSDT-PS2K-MicMute.aml` on ThinkBook 16p Gen 4.
-    public static let legacyMicMuteF20 = ShortcutBinding.key(keyCode: UInt16(kVK_F20), modifiers: 0)
-
     /// Standard IdeaPad / XiaoXin / ThinkBook VPC2004 hardware hotkey bindings (per YogaSMC IdeaVPC).
     public static let lenovoVPCDefaults: [ShortcutAction: ShortcutBinding] = [
         .cyclePowerMode: .vpcBit(bit: 0, data: 0x01),

@@ -25,15 +25,12 @@
 "Driver not connected" = "驱动未连接";
 "Dynamic" = "动态";
 "Extreme Performance" = "极致性能";
-"F1/F4 mute speakers/mic; their lights follow macOS" = "F1/F4 静音扬声器/麦克风；指示灯与 macOS 同步";
-"F10 copies an area (takes over ⌘⇧S); PrtSc opens the screenshot toolbar" = "F10 截取区域到剪贴板（占用 ⌘⇧S）；PrtSc 打开截屏工具栏";
 "Faster charging; turns conservation mode off" = "更快充电；会关闭养护模式";
 "Fn lock" = "Fn 锁定";
 "Game" = "游戏";
 "Health" = "健康度";
 "High" = "高";
 "Intelligent Cooling" = "智能散热";
-"Keyboard" = "键盘";
 "Launch at login" = "登录时启动";
 "Launch at login: %@" = "登录时启动：%@";
 "Lenovo's Dolby speaker EQ, boost and bass protection" = "联想杜比扬声器均衡、响度增强与低音保护";
@@ -41,7 +38,6 @@
 "Microphone" = "麦克风";
 "Movie" = "电影";
 "Music" = "音乐";
-"Mute keys & lights" = "静音键与指示灯";
 "Needs macOS 14.2 or newer" = "需要 macOS 14.2 或更高版本";
 "No AppleSmartBattery data (install SMCBatteryManager)." = "没有 AppleSmartBattery 数据（请安装 SMCBatteryManager）。";
 "Not available" = "不可用";
@@ -53,11 +49,10 @@
 "Quit" = "退出";
 "Rapid charge" = "快速充电";
 "Re-apply power mode at launch" = "启动时重新应用性能模式";
-"Screenshot keys" = "截屏键";
 "Sound" = "声音";
 "Speaker tuning" = "扬声器调校";
 "Speakers" = "扬声器";
-"Stops charging at about 80% to extend battery life" = "电量约 80% 时停止充电，延长电池寿命";
+"Stops charging at about 60% to extend battery life" = "电量约 60% 时停止充电，延长电池寿命";
 "System Audio Recording is not allowed for this version of the app. Click Ask Again, then Allow. (If the switch in System Settings already looks on, it belongs to an older version.)" = "此版本的应用未获准“系统音频录制”。请点击“重新请求”，然后点击“允许”。（如果“系统设置”中的开关看起来已打开，那是属于旧版本的。）";
 "Temp" = "温度";
 "XiaoXin Toolbox" = "XiaoXin Toolbox";
@@ -121,17 +116,14 @@
 "Built-in speakers only" = "仅限内置扬声器";
 "Detected: %@" = "识别为：%@";
 "Needs System Audio Recording. Click Ask Again, then Allow." = "需要“系统录音”权限。点击“重新请求”，然后允许。";
-"Stops charging at about 80%" = "充到约 80% 停止充电";
+"Stops charging at about 60%" = "充到约 60% 停止充电";
 "Turns conservation mode off" = "会关闭养护模式";
-"Key lights follow macOS mute" = "按键指示灯跟随 macOS 静音状态";
-"F10 copies an area (uses ⌘⇧S); PrtSc opens the toolbar" = "F10 截取区域（占用 ⌘⇧S）；PrtSc 打开截图工具栏";
-"Charges USB devices during sleep" = "睡眠时继续为 USB 设备充电";
+"Continues charging USB devices during sleep and shutdown" = "睡眠和关机时继续为USB设备供电";
 "On · function keys" = "开 · 功能键";
 "Off · media keys" = "关 · 媒体键";
 "Detected" = "识别为";
 "Discharging" = "正在放电";
 "Startup and updates." = "启动与更新。";
-"Mute and screenshot keys." = "静音键与截图键。";
 "Battery health and charging." = "电池健康与充电。";
 "Panel appearance" = "面板外观";
 "Dark" = "深色";
@@ -165,10 +157,6 @@
 "Granted" = "已授权";
 "Required to open Control Center's Screen Mirroring menu" = "需要授权后才能弹出控制中心中的「屏幕镜像」菜单";
 "Grant…" = "请求授权…";
-"Touchpad popup state" = "触摸板提示状态";
-"Current: Disabled" = "当前：已禁用";
-"Current: Enabled" = "当前：已启用";
-"Flip State" = "反转状态";
 "Clear All Shortcuts" = "清除全部快捷键";
 "Record" = "录入";
 "Press key…" = "请按键…";
@@ -185,3 +173,15 @@
 "Camera Key" = "摄像头键";
 "Mic Key" = "麦克风键";
 "Airplane Key" = "飞行模式键";
+
+/* Battery details & trend charts */
+"Manufacturer" = "电池厂商";
+"Model" = "电池型号";
+"Chemistry" = "化学体系";
+"Manufacture date" = "制造日期";
+"Voltage" = "电池电压";
+"Current" = "电池电流";
+"Charger IC temp" = "充电IC温度";
+"Collecting history…" = "正在采集趋势数据…";
+"Last %ld min" = "近 %ld 分钟";
+"Last %ld s" = "近 %ld 秒";

@@ -2,12 +2,7 @@ import Foundation
 import CoreAudio
 import IOKit
 
-// Keeps the F1 (speaker mute) and F4 (mic mute) key lights in step with macOS, and listens for
-// firmware hotkey events from ThinkBookVPC.kext.
-//
-// The keyboard controller flips each light by itself on every press without knowing macOS's
-// state, so the lights are set from macOS's real mute state through WMIU.WMSK
-// (1/2 mic on/off, 4/5 speaker on/off) and set again just after any key press.
+// CoreAudio microphone/speaker mute helpers and kext hardware-event listeners.
 
 // MARK: - CoreAudio helpers
 
@@ -168,73 +163,5 @@ public final class KextEventListener {
     deinit {
         if notification != 0 { IOObjectRelease(notification) }
         if let port { IONotificationPortDestroy(port) }
-    }
-}
-
-// MARK: - Sync
-
-public final class MuteSync {
-    private let vpc: VPCConnection
-    private var keys: KextEventListener?
-    private var timer: Timer?
-    private var ticks = 0
-    private var lastSpeaker: Bool?
-    private var lastMic: Bool?
-    public private(set) var lastKey: UInt32?
-    public var onKey: ((UInt32) -> Void)?
-
-    public var available: Bool { vpc.has(.WMSK) }
-    public var keysAvailable: Bool { keys != nil }
-
-    public init(vpc: VPCConnection) {
-        self.vpc = vpc
-    }
-
-    public func start() {
-        guard available else { return }
-        keys = KextEventListener(.specialKey) { [weak self] code in self?.handleKey(code) }
-        reassert()
-        // Polling is cheap and also catches the F1 key, default-device switches, volume-to-zero,
-        // other apps muting, etc. Every 2 s the lights are re-sent even without a change, which
-        // undoes the keyboard controller flipping a light on its own.
-        timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
-            guard let self else { return }
-            self.ticks += 1
-            if self.ticks % 8 == 0 { self.lastSpeaker = nil; self.lastMic = nil }
-            self.sync()
-        }
-    }
-
-    public func stop() {
-        timer?.invalidate(); timer = nil; keys = nil
-    }
-
-    /// Re-send both lights now and again shortly after, since the controller flips its light
-    /// on key release as well as on press.
-    public func reassert() {
-        lastSpeaker = nil; lastMic = nil; sync()
-        for delay in [0.15, 0.4] {
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-                self?.lastSpeaker = nil; self?.lastMic = nil; self?.sync()
-            }
-        }
-    }
-
-    /// A WMIU special key. F1/F4 don't send these on the 16p Gen 4 (they are PS/2 keys, see
-    /// above), and no code has been confirmed for any key, so nothing is toggled here; the
-    /// lights are only re-sent in case the controller flipped one.
-    func handleKey(_ code: UInt32) {
-        lastKey = code
-        onKey?(code)
-        reassert()
-    }
-
-    public func sync() {
-        if let m = AudioMute.isMuted(input: false), m != lastSpeaker {
-            if (try? vpc.call(.WMSK, m ? 0x04 : 0x05)) != nil { lastSpeaker = m }
-        }
-        if let m = AudioMute.isMuted(input: true), m != lastMic {
-            if (try? vpc.call(.WMSK, m ? 0x01 : 0x02)) != nil { lastMic = m }
-        }
     }
 }
