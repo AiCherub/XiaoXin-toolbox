@@ -13,6 +13,8 @@ let package = Package(
             name: "ThinkBookKit",
             linkerSettings: [
                 .linkedFramework("IOKit"),
+                .linkedFramework("CoreAudio"),
+                .linkedFramework("AudioToolbox"),
                 .linkedFramework("CoreWLAN"),
                 .linkedFramework("Carbon"),
                 .linkedFramework("ApplicationServices"),

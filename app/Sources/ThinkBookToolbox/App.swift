@@ -42,6 +42,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    func applicationWillTerminate(_ notification: Notification) {
+        AudioMute.cleanupOnTerminate()
+    }
+
     private func snapshot<V: View>(_ root: V, size: NSSize, to path: String) {
         let view = NSHostingView(rootView: root.background(Color(nsColor: .windowBackgroundColor)))
         let w = NSWindow(contentRect: NSRect(x: -3000, y: 0, width: size.width, height: size.height),

@@ -65,6 +65,7 @@ final class ToolboxModel: ObservableObject {
         }
         startHotkeyPopups()
         startCustomShortcuts()
+        AudioMute.startMonitoring()
 
         speakerProfile = SpeakerProfile(rawValue: UserDefaults.standard.string(forKey: "speakerProfile") ?? "") ?? .dynamic
         // The short-lived per-app Auto mode was folded into the adaptive Dynamic mode.
@@ -370,8 +371,7 @@ final class ToolboxModel: ObservableObject {
             cyclePerformanceMode()
 
         case .toggleMicMute:
-            AudioMute.toggle(input: true)
-            if let muted = AudioMute.isMuted(input: true) {
+            if let muted = AudioMute.toggle(input: true) {
                 HUD.shared.show(.mic(muted: muted))
             }
 
