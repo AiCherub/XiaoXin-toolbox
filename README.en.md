@@ -9,39 +9,30 @@ A menu bar Lenovo Vantage replacement for **Lenovo XiaoXin Pro 13 2019 / 2020 (I
 </p>
 
 > [!NOTE]
-> This project is modified from [pandariayu/thinkbook-toolbox](https://github.com/pandariayu/thinkbook-toolbox). The original repository link and architecture are preserved, with added hardware hotkey event support for Lenovo XiaoXin Pro 13 2019 / 2020 (Intel IML), unified customizable shortcuts, and macOS 15 compatibility fixes.
+> This project is modified from [pandariayu/thinkbook-toolbox](https://github.com/pandariayu/thinkbook-toolbox).
 
 ## What's New in This Fork
 
-- **Unified customizable shortcuts (Settings → Shortcuts):** Record single keys, modifier combos, media keys, or Lenovo VPC / WMI hardware events—plus a one-click **Load Lenovo Defaults** helper—for 8 actions:
-  - **Cycle power mode (`Fn+Q`):** Cycle through Battery Saving, Intelligent Cooling, and Extreme Performance
-  - **Microphone mute:** Toggle mic mute with an on-screen HUD popup
-  - **Touchpad popup:** Show enabled/disabled touchpad HUD popup using real hardware state
-  - **Airplane mode:** Toggle Wi-Fi and Bluetooth together with a HUD popup
-  - **Open System Settings:** Launch macOS System Settings
-  - **Lock screen:** Lock the screen immediately
-  - **Screen mirroring:** Open Control Center's Screen Mirroring menu directly
-  - **Open XiaoXin Toolbox:** Show or hide the menu bar panel (great for the Star / Super key)
-- **`XiaoXinVPC.kext` enhancements** (referencing [zhen-zen/YogaSMC](https://github.com/zhen-zen/YogaSMC)):
-  - Support XiaoXin Pro 13 (IML) `VPC0` `VPCR`/`VPCW` 16-bit event bitmasks and `WMIL` (`_UID = "LSK"`) hotkey events, with automatic parent EC lookup (`H_EC` / `PNP0C09`)
-  - Add a strictly read-only Compal IT8227E PMC2 (`0x6C`/`0x68`) sensor channel (`v1.5.0+`) for XiaoXin Pro 13 (IML) CPU/GPU temperatures and exact 1-RPM dual-fan speeds (`FAN1` / `FAN2`), with `AppleSMC` fallback while preserving ThinkBook 16p Gen 4 MMIO EC support
-  - Publish event counters in `start()` so user-space listeners match immediately at launch
-- **macOS 15 / Xcode 16 build & UI fixes:**
-  - Guard macOS 26 SDK Liquid Glass APIs with `#if compiler(>=6.2)` so builds succeed on Xcode 16 / Swift 6.1 while keeping full Liquid Glass on Xcode 26 / macOS 26
-  - Fix translucent corner gaps around the menu bar panel on macOS 13–15
-
-## Features
-
-- **Battery** (in Settings): conservation mode (stops at ~80%), rapid charge, always-on USB, plus charge, health, cycles, and temperature
-- **Power mode & thermals:** Battery Saving / Intelligent Cooling / Extreme Performance (panel or `Fn+Q`), plus live CPU/GPU temperatures and dual-fan RPM (`FAN1` / `FAN2`)
-- **Keyboard & shortcuts:** Fn lock, keyboard backlight, customizable shortcuts, and top-row hardware hotkey capture
-- **Hotkey popups:** on-screen HUD popups for backlight, Fn lock, mic mute, touchpad, airplane mode, and power-mode changes
-- **Desktop widget:** shows power mode, conservation mode, and status at a glance
-
-## Supported & Tested Model
-
-- **Lenovo XiaoXin Pro 13 2019 / 2020 (Intel IML / S540-13IML)**
-  - Tested on: `i5-10210U`, `H_EC` + `VPC0` + `WMIL (LSK)` + Compal IT8227E (`CLEC36WW`), macOS 15.8.3 (power mode, CPU/GPU temperatures, dual-fan RPM, conservation mode, Fn lock, keyboard backlight, `Fn+Q`, and top-row hardware hotkeys verified)
+- **Customizable menu bar metrics (Settings → Status Bar):**
+  - Display live monitoring metrics next to the menu bar icon (Battery level by default), with **13** selectable items: battery level, voltage, current, CPU / GPU / motherboard temperature, CPU usage, RAM usage, Fan 1 / Fan 2 RPM, network upload / download rate, and power mode
+- **Inline panel telemetry & 5-minute trend charts:**
+  - Added 4 live telemetry rows below the power card: **Temperature** (MB / CPU / GPU), **Fans** (`FAN1` / `FAN2`), **Battery** (voltage / current), and **Network**
+  - Click any row to smoothly expand/collapse a rolling **5-minute** trend chart
+- **Unified customizable shortcuts & system actions (Settings → Shortcuts):**
+  - Record single keys, modifier combos, media keys, or Lenovo VPC / WMI hardware events for 8 actions:
+    - **Cycle power mode:** Cycle through Battery Saving, Intelligent Cooling, and Extreme Performance
+    - **Microphone mute:** Exclusive CoreAudio `HogMode` muting for injected built-in microphones so already-running call/meeting apps are genuinely silenced, releasing and restoring cleanly on unmute or quit
+    - **Touchpad popup:** Reads the real hardware state via `VPCR(0x1B)` and displays an enabled/disabled HUD popup
+    - **Airplane mode:** Toggle Wi-Fi and Bluetooth together with a HUD popup
+    - **Open System Settings:** Launch macOS System Settings
+    - **Lock screen:** Lock the screen immediately
+    - **Screen mirroring:** Open Control Center's Screen Mirroring submenu
+    - **Open XiaoXin Toolbox:** Show or hide the menu bar panel
+- **3-level keyboard backlight HUD tracking:**
+  - Track hardware `Fn+Space` 3-level backlight (`Off` / `Low` / `High`) with HUD popups
+- **Full XiaoXin rebranding (`v3.0.0`) & macOS 15 / Xcode 16 compatibility:**
+  - Renamed app bundle, desktop widget (`XiaoXinWidget`), kext (`XiaoXinVPC.kext`), CLI, and DMG to XiaoXin, with in-app updates pointing at this repository's Releases
+  - Maintained as an independent fork of [thinkbook-toolbox](https://github.com/pandariayu/thinkbook-toolbox), tailored specifically for Lenovo XiaoXin Pro 13 2019 / 2020 (Intel IML)
 
 ## Install
 
@@ -60,28 +51,30 @@ Your macOS account must be an administrator.
 
 ## Permissions & Notes
 
-- **Custom shortcuts:** Open Settings (`⌘,`) → **Shortcuts**, click **Record** next to any action, and press a key, combo, or top-row hardware key (or click **Load Lenovo Defaults**).
+- **Custom status bar:** Open Settings (`⌘,`) → **Status Bar** and drag (or double-click / right-click) metrics to show, hide, or reorder readings next to the menu bar icon.
+- **Custom shortcuts:** Open Settings (`⌘,`) → **Shortcuts**, click **Record** next to any action, and press a key, combo, or top-row hardware key (or click **Load XiaoXin Defaults**).
 - **Accessibility permission:** Standard shortcuts and hardware hotkeys do **not** require Accessibility; it is only needed if you use the **Screen mirroring** shortcut to open Control Center's Screen Mirroring menu.
 - **Bluetooth permission:** Requested once when toggling Bluetooth via **Airplane mode**.
-- **Widget:** Right-click the desktop → *Edit Widgets…* → search *XiaoXin* (keep the menu bar app running).
-- **F10** takes over `⌘⇧S` (Save As) while *Screenshot keys* is enabled.
+- **System Audio Recording permission:** Required on macOS 14.2+ when enabling **Speaker tuning**; audio is processed live and never recorded or saved.
+- **Widget:** Right-click the desktop → *Edit Widgets…* → search *XiaoXin* (keep the menu bar app running; macOS 14+).
 
 ## Command Line
 
 `tbctl` (in the DMG's *Command line* folder or `dist/tbctl`) provides CLI control and diagnostics:
 
 ```text
-tbctl status
+tbctl status                # show power mode, temps/fans, touchpad, EC battery info, and backends
 tbctl conservation|rapid|usb|fnlock on|off
 tbctl kbd off|low|high|auto
 tbctl perf saving|cooling|extreme
 tbctl keys                  # monitor live VPC / WMI hardware key events
+tbctl ec [watch [seconds]]  # dump EC RAM (watch mode highlights changing bytes)
 ```
 
 ## Troubleshooting
 
 - **"Driver not loaded":** Check the `XiaoXinVPC.kext` entry in `config.plist` and make sure `YogaSMC.kext` is disabled.
-- **`Fn+Q` or top-row keys not detected:** Make sure the updated `XiaoXinVPC.kext` from this repo is installed in your EFI and rebooted; verify events with `tbctl keys`.
+- **`Fn+Q` / top-row keys not detected, or MB / EC battery sensors missing:** Make sure the latest `XiaoXinVPC.kext` (`v1.6.0`) from this repo is installed in your EFI and rebooted; verify with `tbctl status` and `tbctl keys`.
 - **Battery stats empty:** Add `SMCBatteryManager.kext` (VirtualSMC) and `ECEnabler.kext`.
 - **Something misbehaves:** Remove or disable `XiaoXinVPC.kext` in `config.plist` and reboot.
 
@@ -100,7 +93,5 @@ Technical details: [docs/details.md](docs/details.md) and [docs/vantage-reverse-
 
 - Original project: [pandariayu/thinkbook-toolbox](https://github.com/pandariayu/thinkbook-toolbox)
 - Lenovo VPC / WMI event reference: [zhen-zen/YogaSMC](https://github.com/zhen-zen/YogaSMC)
-
-The kext only allows a fixed whitelist of firmware calls plus read-only event queries and EC inspection. It never writes to the EC directly.
 
 Not affiliated with Lenovo. Use at your own risk.
