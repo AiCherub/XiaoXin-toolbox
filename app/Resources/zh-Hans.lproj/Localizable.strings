@@ -56,7 +56,7 @@
 "System Audio Recording is not allowed for this version of the app. Click Ask Again, then Allow. (If the switch in System Settings already looks on, it belongs to an older version.)" = "此版本的应用未获准“系统音频录制”。请点击“重新请求”，然后点击“允许”。（如果“系统设置”中的开关看起来已打开，那是属于旧版本的。）";
 "Temp" = "温度";
 "XiaoXin Toolbox" = "XiaoXin Toolbox";
-"ThinkBookVPC.kext is not loaded (or the VPC2004 ACPI device is not exposed)." = "ThinkBookVPC.kext 未加载（或 VPC2004 ACPI 设备未暴露）。";
+"XiaoXinVPC.kext is not loaded (or the VPC2004 ACPI device is not exposed)." = "XiaoXinVPC.kext 未加载（或 VPC2004 ACPI 设备未暴露）。";
 "Use F1–F12 without holding Fn" = "无需按住 Fn 即可使用 F1–F12";
 "Voice" = "人声";
 "asking for System Audio Recording permission" = "正在请求“系统音频录制”权限";
@@ -70,7 +70,7 @@
 "On battery" = "使用电池";
 "On" = "开";
 "Open XiaoXin Toolbox to start the widget." = "打开 XiaoXin Toolbox 以启用此小组件。";
-"Could not read the EC (%@). ThinkBookVPC 1.2.0 or newer is needed." = "无法读取 EC（%@）。需要 ThinkBookVPC 1.2.0 或更高版本。";
+"Could not read the EC (%@). XiaoXinVPC 1.2.0 or newer is needed." = "无法读取 EC（%@）。需要 XiaoXinVPC 1.2.0 或更高版本。";
 "Fan 1" = "风扇 1";
 "Fan 2" = "风扇 2";
 "Temperature" = "温度";
@@ -117,7 +117,7 @@
 "Detected: %@" = "识别为：%@";
 "Needs System Audio Recording. Click Ask Again, then Allow." = "需要“系统录音”权限。点击“重新请求”，然后允许。";
 "Stops charging at about 60%" = "充到约 60% 停止充电";
-"Turns conservation mode off" = "会关闭养护模式";
+"Charges at a higher current" = "以更高电流充电";
 "Continues charging USB devices during sleep and shutdown" = "睡眠和关机时继续为USB设备供电";
 "On · function keys" = "开 · 功能键";
 "Off · media keys" = "关 · 媒体键";
@@ -164,8 +164,8 @@
 "Moved %@ from %@ to %@" = "已将 %1$@ 从「%2$@」移至「%3$@」";
 "Could not register this shortcut (may be reserved by macOS)" = "无法注册此快捷键（可能已被系统占用）";
 "Hardware hotkey driver" = "硬件快捷键驱动";
-"ThinkBookVPC event driver loaded (Fn+Q & hardware top-row keys ready)" = "ThinkBookVPC 事件驱动已加载（支持录入 Fn+Q 与顶排硬件键）";
-"Update ThinkBookVPC.kext in EFI and restart to capture Fn+Q & hardware keys" = "需更新 EFI 中的 ThinkBookVPC.kext 并重启后才能捕获 Fn+Q 与顶排硬件键";
+"XiaoXinVPC event driver loaded (Fn+Q & hardware top-row keys ready)" = "XiaoXinVPC 事件驱动已加载（支持录入 Fn+Q 与顶排硬件键）";
+"Update XiaoXinVPC.kext in EFI and restart to capture Fn+Q & hardware keys" = "需更新 EFI 中的 XiaoXinVPC.kext 并重启后才能捕获 Fn+Q 与顶排硬件键";
 "Load XiaoXin Defaults" = "填充小新默认快捷键";
 "Loaded XiaoXin default shortcuts." = "已为未设置项填充小新默认快捷键。";
 "Touchpad Key" = "触摸板键";

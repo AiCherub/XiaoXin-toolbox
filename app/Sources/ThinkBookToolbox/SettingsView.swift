@@ -177,8 +177,8 @@ private struct ShortcutsSettings: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Hardware hotkey driver")
                         Text(model.hardwareHotkeyDriverLoaded
-                             ? L("ThinkBookVPC event driver loaded (Fn+Q & hardware top-row keys ready)")
-                             : L("Update ThinkBookVPC.kext in EFI and restart to capture Fn+Q & hardware keys"))
+                             ? L("XiaoXinVPC event driver loaded (Fn+Q & hardware top-row keys ready)")
+                             : L("Update XiaoXinVPC.kext in EFI and restart to capture Fn+Q & hardware keys"))
                             .font(.caption)
                             .foregroundStyle(model.hardwareHotkeyDriverLoaded ? Color.secondary : Color.orange)
                     }
@@ -376,7 +376,7 @@ private struct PowerSettings: View {
                 if let v = model.state.rapidCharge {
                     Toggle(isOn: Binding(get: { v }, set: model.setRapidCharge)) {
                         Text("Rapid charge")
-                        Text("Turns conservation mode off")
+                        Text("Charges at a higher current")
                     }
                     .help(Text("Faster charging; turns conservation mode off"))
                 }

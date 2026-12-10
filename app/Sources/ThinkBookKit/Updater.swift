@@ -1,10 +1,10 @@
 import Foundation
 import CryptoKit
 
-// In-app updates from the GitHub releases of pandariayu/thinkbook-toolbox (public, so no token).
+// In-app updates from the GitHub releases of AiCherub/XiaoXin-toolbox (public, so no token).
 //
 //   check():   GET /repos/…/releases/latest, compare its tag with this app's version.
-//   install(): download ThinkBookToolbox-<v>.dmg and its .sha256, check the hash, mount the DMG,
+//   install(): download XiaoXinToolbox-<v>.dmg and its .sha256, check the hash, mount the DMG,
 //              check the app inside (bundle id, version, valid signature with our designated
 //              requirement), copy it next to the running app, then quit and let a tiny shell
 //              script swap the two and relaunch.
@@ -38,7 +38,7 @@ public enum UpdateError: Error, CustomStringConvertible {
 }
 
 public enum Updater {
-    public static let repo = "pandariayu/thinkbook-toolbox"
+    public static let repo = "AiCherub/XiaoXin-toolbox"
     static let bundleID = "local.thinkbook.Toolbox"
 
     public static var currentVersion: String {
@@ -74,7 +74,7 @@ public enum Updater {
     public static func check() async throws -> AppRelease? {
         var req = URLRequest(url: URL(string: "https://api.github.com/repos/\(repo)/releases/latest")!)
         req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        req.setValue("ThinkBookToolbox/\(currentVersion)", forHTTPHeaderField: "User-Agent")
+        req.setValue("XiaoXinToolbox/\(currentVersion)", forHTTPHeaderField: "User-Agent")
         req.timeoutInterval = 20
         // GitHub marks this reply cacheable for 60 s; never answer "up to date" from a stale copy.
         req.cachePolicy = .reloadIgnoringLocalCacheData
@@ -90,8 +90,8 @@ public enum Updater {
             assets.first { $0["name"] as? String == name }
                 .flatMap { $0["browser_download_url"] as? String }.flatMap(URL.init(string:))
         }
-        guard let dmg = asset("ThinkBookToolbox-\(version).dmg"),
-              let sha = asset("ThinkBookToolbox-\(version).dmg.sha256") else { throw UpdateError.noAsset }
+        guard let dmg = asset("XiaoXinToolbox-\(version).dmg"),
+              let sha = asset("XiaoXinToolbox-\(version).dmg.sha256") else { throw UpdateError.noAsset }
         return AppRelease(version: version, notes: json["body"] as? String ?? "", dmgURL: dmg, sha256URL: sha)
     }
 
@@ -99,18 +99,18 @@ public enum Updater {
     /// The caller must quit the app right after this returns. `step` reports progress text.
     public static func install(_ r: AppRelease, step: @escaping @Sendable (String) -> Void) async throws {
         let fm = FileManager.default
-        let target = Bundle.main.bundleURL                       // e.g. /Applications/ThinkBookToolbox.app
+        let target = Bundle.main.bundleURL                       // e.g. /Applications/XiaoXinToolbox.app
         let parent = target.deletingLastPathComponent()
         guard fm.isWritableFile(atPath: parent.path), fm.isWritableFile(atPath: target.path) else {
             throw UpdateError.cannotWrite(parent.path)
         }
 
-        let work = fm.temporaryDirectory.appendingPathComponent("ThinkBookToolbox-update-\(UUID().uuidString)")
+        let work = fm.temporaryDirectory.appendingPathComponent("XiaoXinToolbox-update-\(UUID().uuidString)")
         try fm.createDirectory(at: work, withIntermediateDirectories: true)
 
         // 1. Download
         step(L("Downloading %@…", r.version))
-        let dmg = work.appendingPathComponent("ThinkBookToolbox-\(r.version).dmg")
+        let dmg = work.appendingPathComponent("XiaoXinToolbox-\(r.version).dmg")
         let (tmpDMG, dmgResp) = try await URLSession.shared.download(from: r.dmgURL)
         guard (dmgResp as? HTTPURLResponse)?.statusCode == 200 else { throw UpdateError.badResponse("DMG download failed") }
         try fm.moveItem(at: tmpDMG, to: dmg)
@@ -145,7 +145,7 @@ public enum Updater {
 
         // 4. Stage next to the running app (same volume, so the final swap is a rename)
         step(L("Installing…"))
-        let staged = parent.appendingPathComponent(".ThinkBookToolbox-\(r.version).app")
+        let staged = parent.appendingPathComponent(".XiaoXinToolbox-\(r.version).app")
         try? fm.removeItem(at: staged)
         try Shell.run("/usr/bin/ditto", [newApp.path, staged.path])
 
@@ -153,9 +153,9 @@ public enum Updater {
         let script = work.appendingPathComponent("swap.sh")
         try """
         #!/bin/sh
-        # Waits for ThinkBook Toolbox (pid $1) to quit, swaps in the staged copy, relaunches it.
+        # Waits for XiaoXin Toolbox (pid $1) to quit, swaps in the staged copy, relaunches it.
         while kill -0 "$1" 2>/dev/null; do sleep 0.2; done
-        TRASH="$HOME/.Trash/ThinkBookToolbox-old-$(date +%Y%m%d-%H%M%S).app"
+        TRASH="$HOME/.Trash/XiaoXinToolbox-old-$(date +%Y%m%d-%H%M%S).app"
         mv "$2" "$TRASH" && mv "$3" "$2" || { mv "$TRASH" "$2" 2>/dev/null; open "$2"; exit 1; }
         open "$2"
         rm -rf "$4"

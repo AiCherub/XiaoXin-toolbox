@@ -1,14 +1,14 @@
 #!/bin/bash
-# Packages ./dist into ThinkBookToolbox-<version>.dmg. Run build.sh first.
+# Packages ./dist into XiaoXinToolbox-<version>.dmg. Run build.sh first.
 #   bash make-dmg.sh            # version taken from the app's Info.plist
 #   bash make-dmg.sh 1.0.1
 set -euo pipefail
 cd "$(dirname "$0")"
 
-APP=dist/ThinkBookToolbox.app
-[ -d "$APP" ] && [ -d dist/ThinkBookVPC.kext ] && [ -f dist/tbctl ] || { echo "Run build.sh first" >&2; exit 1; }
+APP=dist/XiaoXinToolbox.app
+[ -d "$APP" ] && [ -d dist/XiaoXinVPC.kext ] && [ -f dist/tbctl ] || { echo "Run build.sh first" >&2; exit 1; }
 VERSION=${1:-$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Contents/Info.plist")}
-DMG=dist/ThinkBookToolbox-$VERSION.dmg
+DMG=dist/XiaoXinToolbox-$VERSION.dmg
 # A version with a suffix (1.10.0-beta.1) is a beta: say so in the read-me.
 BETA_NOTE=""
 case "$VERSION" in *-*) BETA_NOTE="
@@ -23,7 +23,7 @@ mkdir -p "$ROOT/OpenCore kext" "$ROOT/Command line"
 
 cp -R "$APP" "$ROOT/"
 ln -s /Applications "$ROOT/Applications"
-cp -R dist/ThinkBookVPC.kext "$ROOT/OpenCore kext/"
+cp -R dist/XiaoXinVPC.kext "$ROOT/OpenCore kext/"
 cp acpi/SSDT-PS2K-MicMute.aml "$ROOT/OpenCore kext/"
 cp dist/tbctl "$ROOT/Command line/"
 
@@ -43,10 +43,10 @@ $BETA_NOTE
 
 1. KEXT (once, in your EFI)
    - Disable or remove YogaSMC.kext in config.plist (both drivers claim VPC2004).
-   - Copy "OpenCore kext/ThinkBookVPC.kext" to EFI/OC/Kexts/.
+   - Copy "OpenCore kext/XiaoXinVPC.kext" to EFI/OC/Kexts/.
    - config.plist > Kernel > Add, new entry:
-       BundlePath     ThinkBookVPC.kext
-       ExecutablePath Contents/MacOS/ThinkBookVPC
+       BundlePath     XiaoXinVPC.kext
+       ExecutablePath Contents/MacOS/XiaoXinVPC
        PlistPath      Contents/Info.plist
        Arch           x86_64
        Enabled        true
@@ -60,15 +60,15 @@ $BETA_NOTE
    - Later versions install themselves: when one is out, the app shows "Update available"
      and a Software Update dialog. (A new kext still has to be copied to your EFI.)
    - The app is not notarised. If macOS blocks it, right-click > Open, or run:
-       xattr -dr com.apple.quarantine "/Applications/ThinkBookToolbox.app"
+       xattr -dr com.apple.quarantine "/Applications/XiaoXinToolbox.app"
 
 3. FEATURES (optional)
    - Mute keys: F1 mutes the speakers, F4 the mic (with the SSDT above), and both
      key lights follow macOS. Turn it off in Settings (Cmd+,) > Keyboard > Mute keys & lights.
    - Temperatures and fans (Power mode section): CPU/GPU temperature and both fan speeds.
-     They need ThinkBookVPC 1.2.0 or newer in your EFI (step 1).
+     They need XiaoXinVPC 1.2.0 or newer in your EFI (step 1).
    - Desktop widget (macOS 14+): right-click the desktop > Edit Widgets... > search
-     "ThinkBook" > add ThinkBook Status. Keep the menu bar app running.
+     "XiaoXin" > add XiaoXin Status. Keep the menu bar app running.
    - Screenshot keys (Settings > Keyboard): F10 copies a selected area to the clipboard,
      PrtSc opens the screenshot toolbar. F10 takes over the Cmd+Shift+S shortcut.
    - Speaker tuning (Sound section): Lenovo's Dolby speaker EQ with Dynamic / Movie /

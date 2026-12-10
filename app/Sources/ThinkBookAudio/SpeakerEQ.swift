@@ -341,7 +341,7 @@ final class TapSession {
         // 1. Tap every process except this one, muting their direct output while tapped.
         let me = CA.processObject(pid: getpid())
         let desc = CATapDescription(stereoGlobalTapButExcludeProcesses: me.map { [$0] } ?? [])
-        desc.name = "ThinkBook Speaker Tuning"
+        desc.name = "XiaoXin Speaker Tuning"
         desc.isPrivate = true
         desc.muteBehavior = CATapMuteBehavior.mutedWhenTapped
         var tap = AudioObjectID(kAudioObjectUnknown)
@@ -351,7 +351,7 @@ final class TapSession {
 
         // 2. Private aggregate: the real speakers as output, the tap as input.
         let agg: [String: Any] = [
-            kAudioAggregateDeviceNameKey: "ThinkBook Speaker Tuning",
+            kAudioAggregateDeviceNameKey: "XiaoXin Speaker Tuning",
             kAudioAggregateDeviceUIDKey: "local.thinkbook.speakertuning.\(UUID().uuidString)",
             kAudioAggregateDeviceMainSubDeviceKey: outUID,
             kAudioAggregateDeviceIsPrivateKey: true,

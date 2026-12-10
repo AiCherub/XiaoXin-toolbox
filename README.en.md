@@ -18,7 +18,7 @@ A menu bar Lenovo Vantage replacement for **Lenovo XiaoXin Pro 13 2019 / 2020 (I
   - **Lock screen:** Lock the screen immediately
   - **Screen mirroring:** Open Control Center's Screen Mirroring menu directly
   - **Open XiaoXin Toolbox:** Show or hide the menu bar panel (great for the Star / Super key)
-- **`ThinkBookVPC.kext` enhancements** (referencing [zhen-zen/YogaSMC](https://github.com/zhen-zen/YogaSMC)):
+- **`XiaoXinVPC.kext` enhancements** (referencing [zhen-zen/YogaSMC](https://github.com/zhen-zen/YogaSMC)):
   - Support XiaoXin Pro 13 (IML) `VPC0` `VPCR`/`VPCW` 16-bit event bitmasks and `WMIL` (`_UID = "LSK"`) hotkey events, with automatic parent EC lookup (`H_EC` / `PNP0C09`)
   - Add a strictly read-only Compal IT8227E PMC2 (`0x6C`/`0x68`) sensor channel (`v1.5.0+`) for XiaoXin Pro 13 (IML) CPU/GPU temperatures and exact 1-RPM dual-fan speeds (`FAN1` / `FAN2`), with `AppleSMC` fallback while preserving ThinkBook 16p Gen 4 MMIO EC support
   - Publish event counters in `start()` so user-space listeners match immediately at launch
@@ -41,15 +41,15 @@ A menu bar Lenovo Vantage replacement for **Lenovo XiaoXin Pro 13 2019 / 2020 (I
 
 ## Install
 
-1. Download the latest `ThinkBookToolbox-<version>.dmg` from [Releases](https://github.com/AiCherub/XiaoXin-toolbox/releases) (or GitHub Actions artifacts), or build from source below.
+1. Download the latest `XiaoXinToolbox-<version>.dmg` from [Releases](https://github.com/AiCherub/XiaoXin-toolbox/releases) (or GitHub Actions artifacts), or build from source below.
 2. **Kext:**
-   - Copy `OpenCore kext/ThinkBookVPC.kext` to `EFI/OC/Kexts/`.
+   - Copy `OpenCore kext/XiaoXinVPC.kext` to `EFI/OC/Kexts/`.
    - Add it under `config.plist → Kernel → Add` (ProperTree's *OC Snapshot* does this).
    - Disable `YogaSMC.kext` if present: both drivers claim the same Lenovo `VPC2004` ACPI device.
    - Reboot.
 3. **App:** Drag **XiaoXin Toolbox** to Applications and open it. Because it isn't notarised, right-click → Open if blocked, or run:
    ```bash
-   xattr -dr com.apple.quarantine "/Applications/ThinkBookToolbox.app"
+   xattr -dr com.apple.quarantine "/Applications/XiaoXinToolbox.app"
    ```
 
 Your macOS account must be an administrator.
@@ -76,18 +76,18 @@ tbctl keys                  # monitor live VPC / WMI hardware key events
 
 ## Troubleshooting
 
-- **"Driver not loaded":** Check the `ThinkBookVPC.kext` entry in `config.plist` and make sure `YogaSMC.kext` is disabled.
-- **`Fn+Q` or top-row keys not detected:** Make sure the updated `ThinkBookVPC.kext` from this repo is installed in your EFI and rebooted; verify events with `tbctl keys`.
+- **"Driver not loaded":** Check the `XiaoXinVPC.kext` entry in `config.plist` and make sure `YogaSMC.kext` is disabled.
+- **`Fn+Q` or top-row keys not detected:** Make sure the updated `XiaoXinVPC.kext` from this repo is installed in your EFI and rebooted; verify events with `tbctl keys`.
 - **Battery stats empty:** Add `SMCBatteryManager.kext` (VirtualSMC) and `ECEnabler.kext`.
-- **Something misbehaves:** Remove or disable `ThinkBookVPC.kext` in `config.plist` and reboot.
+- **Something misbehaves:** Remove or disable `XiaoXinVPC.kext` in `config.plist` and reboot.
 
 ## Build
 
 Requires Xcode 16 or newer (works with both macOS 15 and macOS 26 SDKs):
 
 ```bash
-bash build.sh       # builds dist/ThinkBookVPC.kext, ThinkBookToolbox.app, tbctl
-bash make-dmg.sh    # packages dist/ThinkBookToolbox-<version>.dmg
+bash build.sh       # builds dist/XiaoXinVPC.kext, XiaoXinToolbox.app, tbctl
+bash make-dmg.sh    # packages dist/XiaoXinToolbox-<version>.dmg
 ```
 
 Technical details: [docs/details.md](docs/details.md) and [docs/vantage-reverse-engineering.md](docs/vantage-reverse-engineering.md).

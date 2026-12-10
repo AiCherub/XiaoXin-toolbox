@@ -124,8 +124,8 @@ do {
         }
         let listeners = [listen(.specialKey, "special key"), listen(.vpcBit, "VPC bit"),
                          listen(.vpc, "VPC event (WEID)"), listen(.gameZone, "GameZone event")].compactMap { $0 }
-        guard !listeners.isEmpty else { fail("The ThinkBookVPC kext's event drivers are not loaded.") }
-        if listeners.count < 3 { print("(VPC/WMI events need an updated ThinkBookVPC.kext in EFI)") }
+        guard !listeners.isEmpty else { fail("The XiaoXinVPC kext's event drivers are not loaded.") }
+        if listeners.count < 3 { print("(VPC/WMI events need an updated XiaoXinVPC.kext in EFI)") }
         print("Press keys… (Ctrl-C to stop)"); fflush(stdout)
         withExtendedLifetime(listeners) { dispatchMain() }
     case "ec":

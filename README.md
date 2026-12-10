@@ -18,7 +18,7 @@
   - **锁屏**：立即锁定屏幕
   - **屏幕镜像**：直接打开控制中心中的「屏幕镜像」菜单
   - **打开 XiaoXin Toolbox**：展开或收起菜单栏面板（可绑定顶排星号 / Super 键）
-- **`ThinkBookVPC.kext` 增强**（参考 [zhen-zen/YogaSMC](https://github.com/zhen-zen/YogaSMC)）：
+- **`XiaoXinVPC.kext` 增强**（参考 [zhen-zen/YogaSMC](https://github.com/zhen-zen/YogaSMC)）：
   - 支持小新 Pro 13（IML）的 `VPC0` `VPCR`/`VPCW` 16 位事件掩码与 `WMIL`（`_UID = "LSK"`）硬件快捷键事件，自动识别父级 EC（`H_EC` / `PNP0C09`）
   - 新增 Compal IT8227E PMC2（`0x6C`/`0x68`）严格只读传感器通道（`v1.5.0+`），支持采集小新 Pro 13（IML）的 CPU/GPU 温度与双风扇精确转速（`FAN1` / `FAN2`，精确到 1 RPM），并结合 `AppleSMC` 作为兜底，同时保留对 ThinkBook 16p Gen 4 MMIO EC 的完整兼容
   - 修复驱动启动时未发布事件计数器导致应用启动后无法监听硬件事件的问题
@@ -41,15 +41,15 @@
 
 ## 安装
 
-1. 从本仓库 [Releases](https://github.com/AiCherub/XiaoXin-toolbox/releases)（或 Actions 构建产物）下载最新的 `ThinkBookToolbox-<版本>.dmg`，或按下方步骤自行编译。
+1. 从本仓库 [Releases](https://github.com/AiCherub/XiaoXin-toolbox/releases)（或 Actions 构建产物）下载最新的 `XiaoXinToolbox-<版本>.dmg`，或按下方步骤自行编译。
 2. **安装 kext：**
-   - 把 `OpenCore kext/ThinkBookVPC.kext` 复制到 `EFI/OC/Kexts/`。
+   - 把 `OpenCore kext/XiaoXinVPC.kext` 复制到 `EFI/OC/Kexts/`。
    - 在 `config.plist → Kernel → Add` 中添加它（可用 ProperTree 的 *OC Snapshot* 自动添加）。
    - 如果装了 `YogaSMC.kext`，请停用它：两个驱动会竞争同一个联想 `VPC2004` ACPI 设备。
    - 重启。
 3. **安装应用：** 把 **XiaoXin Toolbox** 拖到“应用程序”文件夹并打开。应用未经公证，如被 macOS 拦截，请右键点按 → 打开，或执行：
    ```bash
-   xattr -dr com.apple.quarantine "/Applications/ThinkBookToolbox.app"
+   xattr -dr com.apple.quarantine "/Applications/XiaoXinToolbox.app"
    ```
 
 macOS 账户必须是管理员。
@@ -76,18 +76,18 @@ tbctl keys                  # 实时监听 VPC / WMI 硬件按键事件
 
 ## 常见问题
 
-- **“驱动未加载”**：检查 `config.plist` 里的 `ThinkBookVPC.kext` 条目，并确认 `YogaSMC.kext` 已停用。
-- **无法捕获 `Fn+Q` 或顶排硬件键**：确认已将本仓库编译的 `ThinkBookVPC.kext` 覆盖到 EFI 并重启，可用 `tbctl keys` 检查是否收到 `VPC bit` 事件。
+- **“驱动未加载”**：检查 `config.plist` 里的 `XiaoXinVPC.kext` 条目，并确认 `YogaSMC.kext` 已停用。
+- **无法捕获 `Fn+Q` 或顶排硬件键**：确认已将本仓库编译的 `XiaoXinVPC.kext` 覆盖到 EFI 并重启，可用 `tbctl keys` 检查是否收到 `VPC bit` 事件。
 - **电池信息为空**：添加 `SMCBatteryManager.kext`（VirtualSMC）和 `ECEnabler.kext`。
-- **出现异常**：从 `config.plist` 中停用或删除 `ThinkBookVPC.kext` 并重启即可恢复。
+- **出现异常**：从 `config.plist` 中停用或删除 `XiaoXinVPC.kext` 并重启即可恢复。
 
 ## 编译
 
 需要 Xcode 16 或更高版本（支持 macOS 15 与 macOS 26 SDK）：
 
 ```bash
-bash build.sh       # 构建 dist/ThinkBookVPC.kext、ThinkBookToolbox.app、tbctl
-bash make-dmg.sh    # 打包 dist/ThinkBookToolbox-<版本>.dmg
+bash build.sh       # 构建 dist/XiaoXinVPC.kext、XiaoXinToolbox.app、tbctl
+bash make-dmg.sh    # 打包 dist/XiaoXinToolbox-<版本>.dmg
 ```
 
 更多技术细节见 [docs/details.md](docs/details.md) 与 [docs/vantage-reverse-engineering.md](docs/vantage-reverse-engineering.md)。

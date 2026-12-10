@@ -5,6 +5,6 @@
 	<!-- Widget extensions must be sandboxed. The only thing it reads is the app's status file. -->
 	<key>com.apple.security.app-sandbox</key><true/>
 	<key>com.apple.security.temporary-exception.files.home-relative-path.read-only</key>
-	<array><string>/Library/Application Support/ThinkBookToolbox/</string></array>
+	<array><string>/Library/Application Support/XiaoXinToolbox/</string></array>
 </dict>
 </plist>

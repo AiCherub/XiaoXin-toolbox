@@ -5,10 +5,10 @@ how each part works and the safety rules.
 ## How it works
 
 ```
-ThinkBookToolbox.app / tbctl  (Swift, user space)
+XiaoXinToolbox.app / tbctl  (Swift, user space)
         │ IOConnectCallScalarMethod
         ▼
-ThinkBookVPC.kext  — matches ACPI _HID "VPC2004", evaluates only
+XiaoXinVPC.kext  — matches ACPI _HID "VPC2004", evaluates only
         │            whitelisted methods/arguments, admin users only
         ▼
 \_SB.PC00.LPCB.EC0.VPC0  GBMD / SBMC / HALS / SALS / KBLC / DYTC   (same firmware Vantage uses)
@@ -31,10 +31,10 @@ The checks catch a broken or wrong download; trust is GitHub + HTTPS, as with a 
 ## Manual kext install
 
 1. **Remove YogaSMC** from your EFI if it is there; both drivers claim `VPC2004`.
-2. Copy `ThinkBookVPC.kext` to `EFI/OC/Kexts/`.
+2. Copy `XiaoXinVPC.kext` to `EFI/OC/Kexts/`.
 3. In `config.plist` → `Kernel` → `Add`, add an entry:
-   - `BundlePath` = `ThinkBookVPC.kext`
-   - `ExecutablePath` = `Contents/MacOS/ThinkBookVPC`
+   - `BundlePath` = `XiaoXinVPC.kext`
+   - `ExecutablePath` = `Contents/MacOS/XiaoXinVPC`
    - `PlistPath` = `Contents/Info.plist`
    - `Arch` = `x86_64`, `Enabled` = `true`
    (ProperTree → *OC Snapshot* does this for you.)
@@ -44,7 +44,7 @@ The checks catch a broken or wrong download; trust is GitHub + HTTPS, as with a 
    log show --last 10m --predicate 'eventMessage CONTAINS "ThinkBookVPC"'
    ```
    The log lists each method as `present` / `missing`.
-5. Copy `ThinkBookToolbox.app` to `/Applications`, open it. It lives in the menu bar.
+5. Copy `XiaoXinToolbox.app` to `/Applications`, open it. It lives in the menu bar.
    Optional: `sudo cp dist/tbctl /usr/local/bin/`.
 
 Your macOS user must be an administrator; the kext refuses other users.
@@ -63,18 +63,18 @@ presses and every 2 s. `tbctl led speaker|mic on|off` sets a light by hand.
 
 ## Desktop widget
 
-**ThinkBook Status** (macOS 14+): right-click the desktop → *Edit Widgets…* → search *ThinkBook*.
+**XiaoXin Status** (macOS 14+): right-click the desktop → *Edit Widgets…* → search *XiaoXin*.
 The small size shows a CPU temperature gauge, the power mode, GPU temperature and fan speed; the
 medium size adds both fans, speaker tuning and conservation mode. The battery is left out because
 the menu bar already shows it. The menu bar app must be running: it writes
-`~/Library/Application Support/ThinkBookToolbox/widget.json`, redraws the widget at once when a
+`~/Library/Application Support/XiaoXinToolbox/widget.json`, redraws the widget at once when a
 setting changes, and lets temperatures and fans catch up on a 5-minute schedule (WidgetKit limits
 how often a widget may redraw). The widget itself is sandboxed and only reads that file.
 
 ## Temperatures and fans
 
 The EC keeps CPU/GPU temperatures and fan speeds in its RAM, which the firmware maps at
-`0xFE0B0400` (DSDT `ERAX`) but no ACPI method reads. ThinkBookVPC 1.2.0 returns a read-only copy
+`0xFE0B0400` (DSDT `ERAX`) but no ACPI method reads. XiaoXinVPC 1.2.0 returns a read-only copy
 of those 256 bytes (admin users only; it first checks the mapping against an EC field read through
 ACPI and refuses if they differ). Confirmed with a full-load test: `0xB0` CPU °C, `0xB4` GPU °C,
 `0x06` / `0xFE` fan 1 / fan 2. Fan values are shown as ×100 RPM, which matches their range but is
@@ -100,7 +100,7 @@ per-mode settings) is extracted in `docs/data/dolby-tuning-17AA38AB.json`, and t
 rebuilds it: menu → **Sound** → *Speaker tuning*, then pick a mode.
 
 - Needs macOS 14.2 or newer. The first time, macOS asks to allow **System Audio Recording**
-  for ThinkBook Toolbox. Allow it. The audio is processed on the fly and never recorded or saved.
+  for XiaoXin Toolbox. Allow it. The audio is processed on the fly and never recorded or saved.
   Tuning doesn't start, and your sound is left alone, until it's allowed. If it isn't allowed,
   the Sound section shows **Ask again**: click it, then Allow. From 1.3.2 the permission carries
   over to later updates. Coming from 1.3.0 or 1.3.1 you need to click Ask again once, even if the

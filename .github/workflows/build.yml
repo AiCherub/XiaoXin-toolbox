@@ -17,5 +17,5 @@ jobs:
         run: bash build.sh && bash make-dmg.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: ThinkBookToolbox
+          name: XiaoXinToolbox
           path: dist/

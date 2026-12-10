@@ -454,7 +454,7 @@ struct ToolboxView: View {
         if model.state.rapidCharge != nil || model.state.conservationMode != nil || model.state.fnLock != nil {
             PanelCard {
                 if let v = model.state.rapidCharge {
-                    PanelRow(title: "Rapid charge", subtitle: "Turns conservation mode off",
+                    PanelRow(title: "Rapid charge", subtitle: "Charges at a higher current",
                              symbol: "bolt.fill", color: .orange) {
                         Toggle("", isOn: Binding(get: { v }, set: model.setRapidCharge))
                             .labelsHidden().toggleStyle(.switch)

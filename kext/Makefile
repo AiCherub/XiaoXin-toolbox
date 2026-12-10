@@ -1,8 +1,8 @@
-# Builds ThinkBookVPC.kext without an Xcode project. Needs Xcode (or CLT with the macOS SDK).
+# Builds XiaoXinVPC.kext without an Xcode project. Needs Xcode (or CLT with the macOS SDK).
 SDK     := $(shell xcrun --sdk macosx --show-sdk-path)
 KERNEL  := $(SDK)/System/Library/Frameworks/Kernel.framework/Headers
-OUT     := build/ThinkBookVPC.kext
-BIN     := $(OUT)/Contents/MacOS/ThinkBookVPC
+OUT     := build/XiaoXinVPC.kext
+BIN     := $(OUT)/Contents/MacOS/XiaoXinVPC
 
 CFLAGS  := -arch x86_64 -mmacosx-version-min=12.0 -isysroot $(SDK) -I$(KERNEL) \
            -mkernel -fno-builtin -fno-common \

@@ -18,7 +18,7 @@ public enum VPCError: Error, CustomStringConvertible {
     public var description: String {
         switch self {
         case .driverNotLoaded:
-            return L("ThinkBookVPC.kext is not loaded (or the VPC2004 ACPI device is not exposed).")
+            return L("XiaoXinVPC.kext is not loaded (or the VPC2004 ACPI device is not exposed).")
         case .openFailed(let kr):
             return L("Could not open the driver (%@). Your macOS account must be an administrator.", hex(kr))
         case .callFailed(let m, let arg, let kr):
@@ -26,7 +26,7 @@ public enum VPCError: Error, CustomStringConvertible {
             if kr == IOErr.badArgument { return L("%@(%@) was refused by the driver whitelist.", m.name, hex(arg)) }
             return L("%@(%@) failed (%@).", m.name, hex(arg), hex(kr))
         case .ecReadFailed(let kr):
-            return L("Could not read the EC (%@). ThinkBookVPC 1.2.0 or newer is needed.", hex(kr))
+            return L("Could not read the EC (%@). XiaoXinVPC 1.2.0 or newer is needed.", hex(kr))
         case .unsupported(let what):
             return L("%@ is not supported on this machine.", what)
         }
