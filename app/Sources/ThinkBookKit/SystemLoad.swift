@@ -1,5 +1,5 @@
 import Foundation
-import IOKit
+import Darwin.Mach
 
 /// CPU utilisation from the kernel's per-core tick counters.
 public enum CPUUsage {
@@ -51,31 +51,29 @@ public enum CPUUsage {
     }
 }
 
-/// GPU utilisation from the accelerator's own performance statistics.
-public enum GPUUsage {
-    private static let utilizationKeys = ["Device Utilization %", "GPU Activity(%)", "GPU Core Utilization"]
-
-    /// Busy percentage (0...100) of the busiest accelerator, or nil when none reports it.
+/// RAM utilisation matching Activity Monitor's "Memory Used" (App + Wired + Compressed).
+public enum RAMUsage {
+    /// Used physical memory percentage (0...100), or nil if host VM stats cannot be read.
     public static func read() -> Double? {
-        var iterator: io_iterator_t = 0
-        guard let matching = IOServiceMatching("IOAccelerator"),
-              IOServiceGetMatchingServices(kIOMainPortDefault, matching, &iterator) == KERN_SUCCESS else { return nil }
-        defer { IOObjectRelease(iterator) }
+        let total = ProcessInfo.processInfo.physicalMemory
+        guard total > 0 else { return nil }
 
-        var busiest: Double?
-        while case let service = IOIteratorNext(iterator), service != 0 {
-            defer { IOObjectRelease(service) }
-            var props: Unmanaged<CFMutableDictionary>?
-            guard IORegistryEntryCreateCFProperties(service, &props, kCFAllocatorDefault, 0) == KERN_SUCCESS,
-                  let dict = props?.takeRetainedValue() as? [String: Any],
-                  let stats = dict["PerformanceStatistics"] as? [String: Any] else { continue }
-            for key in utilizationKeys {
-                if let value = (stats[key] as? NSNumber)?.doubleValue {
-                    busiest = max(busiest ?? 0, value)
-                    break
-                }
+        var stats = vm_statistics64()
+        var count = mach_msg_type_number_t(MemoryLayout<vm_statistics64_data_t>.stride / MemoryLayout<integer_t>.stride)
+        let kr = withUnsafeMutablePointer(to: &stats) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                host_statistics64(mach_host_self(), HOST_VM_INFO64, $0, &count)
             }
         }
-        return busiest.map { min(max($0, 0), 100) }
+        guard kr == KERN_SUCCESS else { return nil }
+
+        let internalPages = UInt64(stats.internal_page_count)
+        let purgeablePages = UInt64(stats.purgeable_count)
+        let appPages = internalPages >= purgeablePages ? (internalPages - purgeablePages) : 0
+        let wiredPages = UInt64(stats.wire_count)
+        let compressedPages = UInt64(stats.compressor_page_count)
+
+        let usedBytes = (appPages + wiredPages + compressedPages) * UInt64(vm_kernel_page_size)
+        return min(max(Double(usedBytes) / Double(total) * 100, 0), 100)
     }
 }

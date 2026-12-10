@@ -17,9 +17,9 @@ final class ToolboxModel: ObservableObject {
     @Published private(set) var networkHistory: [NetworkSample] = []
     /// False only while the system's interface counters can't be read at all.
     @Published private(set) var networkAvailable = false
-    /// CPU and GPU busy percentage, sampled once a second.
+    /// CPU and RAM usage percentage, sampled once a second.
     @Published private(set) var cpuUsage: Double?
-    @Published private(set) var gpuUsage: Double?
+    @Published private(set) var ramUsage: Double?
     @Published private(set) var machine = MachineInfo.read()
     @Published private(set) var driverError: String?
     @Published var lastError: String?
@@ -306,7 +306,7 @@ final class ToolboxModel: ObservableObject {
 
     /// Samples the fast-changing readings once a second. The panel shows the live network rate,
     /// and the chart keeps the last 5 minutes even while the panel is closed; the status bar
-    /// can also show the CPU and GPU load.
+    /// can also show the CPU and RAM usage.
     private func startFastSampling() {
         let t = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.sampleFastMetrics() }
@@ -320,7 +320,7 @@ final class ToolboxModel: ObservableObject {
     private func sampleFastMetrics() {
         sampleNetwork()
         cpuUsage = CPUUsage.sample()
-        gpuUsage = GPUUsage.read()
+        ramUsage = RAMUsage.read()
     }
 
     private func sampleNetwork() {

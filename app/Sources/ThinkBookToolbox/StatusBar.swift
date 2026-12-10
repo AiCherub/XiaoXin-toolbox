@@ -6,7 +6,7 @@ import ThinkBookKit
 /// A piece of live data the user can show to the right of the menu bar icon (Settings → Status Bar).
 enum StatusBarItem: String, CaseIterable, Identifiable {
     case battery, battVoltage, battCurrent, cpuTemp, gpuTemp, mbTemp
-    case cpuUsage, gpuUsage, fan1, fan2, upload, download, powerMode
+    case cpuUsage, ramUsage, fan1, fan2, upload, download, powerMode
 
     var id: String { rawValue }
 
@@ -19,7 +19,7 @@ enum StatusBarItem: String, CaseIterable, Identifiable {
         case .gpuTemp: return L("GPU temperature")
         case .mbTemp: return L("Motherboard temperature")
         case .cpuUsage: return L("CPU usage")
-        case .gpuUsage: return L("GPU usage")
+        case .ramUsage: return L("RAM usage")
         case .fan1: return L("Fan 1 speed")
         case .fan2: return L("Fan 2 speed")
         case .upload: return L("Upload rate")
@@ -34,8 +34,8 @@ enum StatusBarItem: String, CaseIterable, Identifiable {
         case .battVoltage: return "bolt.batteryblock"
         case .battCurrent: return "arrow.left.arrow.right"
         case .cpuTemp, .cpuUsage: return "cpu"
-        case .gpuTemp, .gpuUsage: return "display"
-        case .mbTemp: return "memorychip"
+        case .gpuTemp: return "display"
+        case .mbTemp, .ramUsage: return "memorychip"
         case .fan1, .fan2: return "fan.fill"
         case .upload: return "arrow.up"
         case .download: return "arrow.down"
@@ -51,7 +51,7 @@ enum StatusBarItem: String, CaseIterable, Identifiable {
         case .cpuTemp: return .red
         case .gpuTemp: return .orange
         case .cpuUsage: return .pink
-        case .gpuUsage: return .purple
+        case .ramUsage: return .purple
         case .fan1: return .teal
         case .fan2: return .blue
         case .upload: return .orange
@@ -74,8 +74,8 @@ enum StatusBarItem: String, CaseIterable, Identifiable {
         case .cpuTemp: return model.sensors?.cpuTempC.map { "CPU \($0)°C" }
         case .gpuTemp: return model.sensors?.gpuTempC.flatMap { $0 > 0 ? $0 : nil }.map { "GPU \($0)°C" }
         case .mbTemp: return model.sensors?.mbTempC.map { "\(L("MB")) \($0)°C" }
-        case .cpuUsage: return model.cpuUsage.map { L("CPU usage %@", "\(Int($0.rounded()))%") }
-        case .gpuUsage: return model.gpuUsage.map { L("GPU usage %@", "\(Int($0.rounded()))%") }
+        case .cpuUsage: return model.cpuUsage.map { "CPU \(Int($0.rounded()))%" }
+        case .ramUsage: return model.ramUsage.map { "RAM \(Int($0.rounded()))%" }
         case .fan1: return model.sensors?.fan1RPM.map { "\(L("FAN1")) \($0) rpm" }
         case .fan2: return model.sensors?.fan2RPM.map { "\(L("FAN2")) \($0) rpm" }
         case .upload: return model.network.map { "↑ " + ByteRate.string($0.upBytesPerSec) }
