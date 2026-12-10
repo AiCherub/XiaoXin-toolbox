@@ -14,6 +14,44 @@ struct SensorSample: Identifiable, Sendable {
     let battCurrentMA: Int?
 }
 
+/// One sample of the system's total network throughput, in bytes per second.
+struct NetworkSample: Identifiable, Sendable {
+    let id = UUID()
+    let time: Date
+    let upBytesPerSec: Double
+    let downBytesPerSec: Double
+}
+
+/// Formats and scales network throughput. Rates use decimal units (1 KB/s = 1000 B/s), as link
+/// speeds are usually quoted.
+enum ByteRate {
+    /// "0.0 KB/s", "850 KB/s", "12.3 MB/s"
+    static func string(_ bytesPerSec: Double) -> String {
+        let v = max(0, bytesPerSec)
+        if v < 1_000_000 {
+            let kb = v / 1_000
+            return kb < 100 ? String(format: "%.1f KB/s", kb) : "\(Int(kb.rounded())) KB/s"
+        }
+        return String(format: "%.1f MB/s", v / 1_000_000)
+    }
+
+    /// The chart's unit and Y-axis, sized to the window's peak rate so upload and download stay
+    /// readable from a few KB/s to hundreds of MB/s. `divisor` converts bytes/s into the unit.
+    static func axis(peakBytesPerSec: Double) -> (divisor: Double, axis: TrendAxis) {
+        let peak = max(0, peakBytesPerSec)
+        let inKB = peak < 1_000_000
+        let divisor = inKB ? 1_000.0 : 1_000_000.0
+        let steps = inKB
+            ? [10.0, 25, 50, 100, 250, 500, 1000]
+            : [0.5, 1, 2, 5, 10, 25, 50, 100, 250, 500, 1000]
+        let step = steps.first { peak / divisor <= $0 * 4 } ?? steps[steps.count - 1]
+        // bounds() rounds out to whole steps and labels the midpoint, so stepping by 2× keeps all
+        // three tick labels on whole numbers.
+        return (divisor, TrendAxis(unitSuffix: inKB ? "KB/s" : "MB/s", minBaseline: 0,
+                                   stepSize: step * 2, decimals: step < 1 ? 1 : 0))
+    }
+}
+
 struct TrendSeries {
     let label: String
     let color: Color
@@ -91,6 +129,14 @@ struct SensorTrendChart: View {
         self.secondarySeries = []
         self.sampleSpanSeconds = sampleSpanSeconds
         self.primaryAxis = TrendAxis(unitSuffix: unitSuffix, minBaseline: minBaseline, stepSize: stepSize)
+        self.secondaryAxis = nil
+    }
+
+    init(series: [TrendSeries], sampleSpanSeconds: Int, axis: TrendAxis) {
+        self.series = series
+        self.secondarySeries = []
+        self.sampleSpanSeconds = sampleSpanSeconds
+        self.primaryAxis = axis
         self.secondaryAxis = nil
     }
 

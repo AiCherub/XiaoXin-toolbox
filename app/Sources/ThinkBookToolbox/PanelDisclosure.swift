@@ -22,6 +22,7 @@ final class PanelExpansionController: ObservableObject {
         case temperature
         case fans
         case battery
+        case network
     }
 
     private struct SlotState {
@@ -36,6 +37,7 @@ final class PanelExpansionController: ObservableObject {
         .temperature: SlotState(),
         .fans: SlotState(),
         .battery: SlotState(),
+        .network: SlotState(),
     ]
 
     private weak var window: NSWindow?

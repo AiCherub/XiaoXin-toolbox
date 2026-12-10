@@ -12,6 +12,11 @@ final class ToolboxModel: ObservableObject {
     /// Motherboard/CPU/GPU/Charger temperatures and fans from the EC.
     @Published private(set) var sensors: Sensors? { didSet { publishWidget() } }
     @Published private(set) var sensorHistory: [SensorSample] = []
+    /// The system's total upload/download rate, sampled once a second.
+    @Published private(set) var network: NetworkSample?
+    @Published private(set) var networkHistory: [NetworkSample] = []
+    /// False only while the system's interface counters can't be read at all.
+    @Published private(set) var networkAvailable = false
     @Published private(set) var machine = MachineInfo.read()
     @Published private(set) var driverError: String?
     @Published var lastError: String?
@@ -50,6 +55,10 @@ final class ToolboxModel: ObservableObject {
     static let fnQEvent: UInt32 = 0xF4
     private static let maxHistoryDuration: TimeInterval = 5 * 60
     private static let maxHistorySamples = 180
+    private var networkTimer: Timer?
+    private var lastNetwork: (counters: NetworkCounters, uptime: TimeInterval)?
+    private static let maxNetworkHistoryDuration: TimeInterval = 5 * 60
+    private static let maxNetworkSamples = 300
 
     init() {
         reapplyPerformanceAtLaunch = UserDefaults.standard.bool(forKey: "reapplyPerformance")
@@ -64,6 +73,7 @@ final class ToolboxModel: ObservableObject {
         timer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.refresh() }
         }
+        startNetworkSampling()
         startHotkeyPopups()
         startCustomShortcuts()
         AudioMute.startMonitoring()
@@ -280,6 +290,46 @@ final class ToolboxModel: ObservableObject {
     var historySpanSeconds: Int {
         guard let first = sensorHistory.first, let last = sensorHistory.last else { return 0 }
         return min(Int(Self.maxHistoryDuration), max(0, Int(last.time.timeIntervalSince(first.time).rounded())))
+    }
+
+    // MARK: Network throughput
+
+    /// Totals every interface's bytes once a second. The panel shows the live rate, and the
+    /// chart keeps the last 5 minutes even while the panel is closed.
+    private func startNetworkSampling() {
+        let t = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.sampleNetwork() }
+        }
+        t.tolerance = 0.1
+        RunLoop.main.add(t, forMode: .common)   // keep sampling while the panel is in use
+        networkTimer = t
+        sampleNetwork()   // baseline for the first rate
+    }
+
+    private func sampleNetwork() {
+        guard let counters = NetworkCounters.read() else { return }
+        networkAvailable = true
+        let uptime = ProcessInfo.processInfo.systemUptime
+        defer { lastNetwork = (counters, uptime) }
+        guard let last = lastNetwork else { return }
+        let dt = uptime - last.uptime
+        guard dt > 0 else { return }
+        let delta = counters.delta(since: last.counters)
+        let sample = NetworkSample(time: Date(),
+                                   upBytesPerSec: Double(delta.bytesOut) / dt,
+                                   downBytesPerSec: Double(delta.bytesIn) / dt)
+        network = sample
+        networkHistory.append(sample)
+        let cutoff = sample.time.addingTimeInterval(-Self.maxNetworkHistoryDuration)
+        networkHistory.removeAll { $0.time < cutoff }
+        if networkHistory.count > Self.maxNetworkSamples {
+            networkHistory.removeFirst(networkHistory.count - Self.maxNetworkSamples)
+        }
+    }
+
+    var networkHistorySpanSeconds: Int {
+        guard let first = networkHistory.first, let last = networkHistory.last else { return 0 }
+        return min(Int(Self.maxNetworkHistoryDuration), max(0, Int(last.time.timeIntervalSince(first.time).rounded())))
     }
 
     // MARK: Hotkey popups

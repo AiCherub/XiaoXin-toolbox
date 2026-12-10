@@ -99,6 +99,7 @@ struct ToolboxView: View {
     @State private var hoveredTempRow = false
     @State private var hoveredFanRow = false
     @State private var hoveredBatteryRow = false
+    @State private var hoveredNetworkRow = false
     private var appearance: PanelAppearance { PanelAppearance(rawValue: appearanceRaw) ?? .auto }
     private static let chartTopSpacing: CGFloat = 10
 
@@ -164,13 +165,14 @@ struct ToolboxView: View {
             } else {
                 Text("Not available").foregroundStyle(.secondary)
             }
-            // Temperatures, fans, and battery power together, below the modes. Click any row to expand its history chart.
+            // Temperatures, fans, battery power and network throughput together, below the modes.
+            // Click any row to expand its history chart.
             let battVoltageMV = model.sensors?.battVoltageMV ?? model.battery?.voltageMV
             let battCurrentMA = model.sensors?.battCurrentMA ?? model.battery?.amperageMA
             let hasBatteryPower = battVoltageMV != nil || battCurrentMA != nil
             let hasTemp = model.sensors?.hasTemperature == true
             let hasFans = model.sensors?.hasFans == true
-            if hasTemp || hasFans || hasBatteryPower {
+            if hasTemp || hasFans || hasBatteryPower || model.networkAvailable {
                 PanelDivider()
                 if let s = model.sensors, s.hasTemperature {
                     let parts = [
@@ -342,7 +344,7 @@ struct ToolboxView: View {
                         Button {
                             expansion.toggle(.battery, fullHeight: battSlotFullHeight, reduceMotion: reduceMotion)
                         } label: {
-                            PanelRow(title: "Battery", symbol: "battery.100.bolt", color: .green, bold: false) {
+                            PanelRow(title: "Battery", symbol: "battery.100", color: .green, bold: false) {
                                 HStack(spacing: 5) {
                                     Text(verbatim: battParts.joined(separator: " · "))
                                         .monospacedDigit()
@@ -399,6 +401,80 @@ struct ToolboxView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .onChange(of: battSlotFullHeight) { newHeight in
                         expansion.syncFullHeight(.battery, fullHeight: newHeight, reduceMotion: reduceMotion)
+                    }
+                }
+                if model.networkAvailable {
+                    // Directly under the battery, with no divider in between.
+                    let netParts = [
+                        L("Upload %@", ByteRate.string(model.network?.upBytesPerSec ?? 0)),
+                        L("Download %@", ByteRate.string(model.network?.downBytesPerSec ?? 0))
+                    ]
+                    let hasNetHistory = !model.networkHistory.isEmpty
+                    let netChartHeight = SensorTrendChart.naturalHeight(hasData: hasNetHistory)
+                    let netSlotFullHeight = Self.chartTopSpacing + netChartHeight
+                    let netProgress = expansion.progress(for: .network)
+                    let (netDivisor, netAxis) = ByteRate.axis(
+                        peakBytesPerSec: model.networkHistory.reduce(0) { max($0, $1.upBytesPerSec, $1.downBytesPerSec) }
+                    )
+
+                    VStack(alignment: .leading, spacing: 0) {
+                        Button {
+                            expansion.toggle(.network, fullHeight: netSlotFullHeight, reduceMotion: reduceMotion)
+                        } label: {
+                            PanelRow(title: "Network", symbol: "network", color: .blue, bold: false) {
+                                HStack(spacing: 5) {
+                                    Text(verbatim: netParts.joined(separator: " · "))
+                                        .monospacedDigit()
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.8)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                    Image(systemName: "chevron.down")
+                                        .font(.system(size: 9.5, weight: .semibold))
+                                        .foregroundStyle(.tertiary)
+                                        .rotationEffect(.degrees(180 * netProgress))
+                                }
+                                .layoutPriority(1)
+                            }
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 3)
+                            .background(
+                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    .fill(Color.primary.opacity(hoveredNetworkRow ? 0.06 : 0))
+                            )
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.horizontal, -4)
+                        .onHover { hoveredNetworkRow = $0 }
+
+                        PanelDisclosureSlot(
+                            revealedHeight: expansion.renderedHeight(for: .network),
+                            progress: netProgress,
+                            topSpacing: Self.chartTopSpacing,
+                            contentHeight: netChartHeight
+                        ) {
+                            SensorTrendChart(
+                                series: [
+                                    TrendSeries(
+                                        label: L("Upload"),
+                                        color: .orange,
+                                        values: model.networkHistory.map { $0.upBytesPerSec / netDivisor }
+                                    ),
+                                    TrendSeries(
+                                        label: L("Download"),
+                                        color: .blue,
+                                        values: model.networkHistory.map { $0.downBytesPerSec / netDivisor }
+                                    ),
+                                ],
+                                sampleSpanSeconds: model.networkHistorySpanSeconds,
+                                axis: netAxis
+                            )
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .onChange(of: netSlotFullHeight) { newHeight in
+                        expansion.syncFullHeight(.network, fullHeight: newHeight, reduceMotion: reduceMotion)
                     }
                 }
             }
@@ -463,7 +539,7 @@ struct ToolboxView: View {
                 }
                 if let v = model.state.conservationMode {
                     PanelRow(title: "Conservation mode", subtitle: "Stops charging at about 60%",
-                             symbol: "battery.75percent", color: .green) {
+                             symbol: "battery.50", color: .green) {
                         Toggle("", isOn: Binding(get: { v }, set: model.setConservation))
                             .labelsHidden().toggleStyle(.switch)
                     }

@@ -192,3 +192,10 @@
 "Collecting history…" = "正在采集趋势数据…";
 "Last %ld min" = "近 %ld 分钟";
 "Last %ld s" = "近 %ld 秒";
+
+/* Network throughput */
+"Network" = "网络";
+"Upload" = "上传";
+"Download" = "下载";
+"Upload %@" = "上传 %@";
+"Download %@" = "下载 %@";
