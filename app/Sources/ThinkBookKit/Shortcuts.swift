@@ -102,7 +102,7 @@ public enum ShortcutBinding: Codable, Equatable, Hashable, Sendable {
         .airplaneMode: .vpcBit(bit: 13, data: nil),
         .openSettings: .key(keyCode: UInt16(kVK_ANSI_I), modifiers: UInt32(controlKey)),
         .lockScreen: .key(keyCode: UInt16(kVK_ANSI_L), modifiers: UInt32(controlKey)),
-        .screenMirroring: .vpcBit(bit: 6, data: nil),
+        .screenMirroring: .key(keyCode: UInt16(kVK_ANSI_P), modifiers: UInt32(controlKey)),
         .toggleToolboxPanel: .specialKey(code: 0x01),
     ]
 
