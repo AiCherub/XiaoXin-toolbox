@@ -48,7 +48,8 @@ final class ToolboxModel: ObservableObject {
     private let airplane = AirplaneModeController()
     /// Firmware event id (EC0.WEID) the VPC device reports for Fn+Q (EC query _Q44).
     static let fnQEvent: UInt32 = 0xF4
-    private static let maxHistorySamples = 72
+    private static let maxHistoryDuration: TimeInterval = 5 * 60
+    private static let maxHistorySamples = 180
 
     init() {
         reapplyPerformanceAtLaunch = UserDefaults.standard.bool(forKey: "reapplyPerformance")
@@ -244,24 +245,33 @@ final class ToolboxModel: ObservableObject {
         if let ext = device?.readACPresent() ?? newBattery?.externalConnected {
             lastExternalConnected = ext
         }
-        if let s = newSensors, s.hasTemperature || s.hasFans {
-            appendSensorHistory(s)
+        if (newSensors?.hasTemperature == true)
+            || (newSensors?.hasFans == true)
+            || newSensors?.battVoltageMV != nil
+            || newSensors?.battCurrentMA != nil
+            || newBattery?.voltageMV != nil
+            || newBattery?.amperageMA != nil {
+            appendSensorHistory(sensors: newSensors, battery: newBattery)
         }
     }
 
-    private func appendSensorHistory(_ s: Sensors) {
+    private func appendSensorHistory(sensors s: Sensors?, battery b: BatteryInfo?) {
         let now = Date()
         if let last = sensorHistory.last, now.timeIntervalSince(last.time) < 2.0 {
             return
         }
         sensorHistory.append(SensorSample(
             time: now,
-            mbTempC: s.mbTempC,
-            cpuTempC: s.cpuTempC,
-            gpuTempC: s.gpuTempC.flatMap { $0 > 0 ? $0 : nil },
-            fan1RPM: s.fan1RPM,
-            fan2RPM: s.fan2RPM
+            mbTempC: s?.mbTempC,
+            cpuTempC: s?.cpuTempC,
+            gpuTempC: s?.gpuTempC.flatMap { $0 > 0 ? $0 : nil },
+            fan1RPM: s?.fan1RPM,
+            fan2RPM: s?.fan2RPM,
+            battVoltageMV: s?.battVoltageMV ?? b?.voltageMV,
+            battCurrentMA: s?.battCurrentMA ?? b?.amperageMA
         ))
+        let cutoff = now.addingTimeInterval(-Self.maxHistoryDuration)
+        sensorHistory.removeAll { $0.time < cutoff }
         if sensorHistory.count > Self.maxHistorySamples {
             sensorHistory.removeFirst(sensorHistory.count - Self.maxHistorySamples)
         }
@@ -269,7 +279,7 @@ final class ToolboxModel: ObservableObject {
 
     var historySpanSeconds: Int {
         guard let first = sensorHistory.first, let last = sensorHistory.last else { return 0 }
-        return max(0, Int(last.time.timeIntervalSince(first.time).rounded()))
+        return min(Int(Self.maxHistoryDuration), max(0, Int(last.time.timeIntervalSince(first.time).rounded())))
     }
 
     // MARK: Hotkey popups

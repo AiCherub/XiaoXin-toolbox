@@ -94,11 +94,13 @@ struct ThinkBookToolboxApp: App {
 struct ToolboxView: View {
     @EnvironmentObject var model: ToolboxModel
     @AppStorage(PanelAppearance.key) private var appearanceRaw = PanelAppearance.auto.rawValue
-    @State private var showTempChart = false
-    @State private var showFanChart = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @StateObject private var expansion = PanelExpansionController()
     @State private var hoveredTempRow = false
     @State private var hoveredFanRow = false
+    @State private var hoveredBatteryRow = false
     private var appearance: PanelAppearance { PanelAppearance(rawValue: appearanceRaw) ?? .auto }
+    private static let chartTopSpacing: CGFloat = 10
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -119,8 +121,10 @@ struct ToolboxView: View {
             footer
         }
         .padding(14)
-        .frame(width: 360)
+        .frame(width: 360, alignment: .top)
+        .fixedSize(horizontal: false, vertical: true)
         .background(PanelGlassBackground(appearance: appearance))
+        .background(PanelWindowTopPin(controller: expansion))
         .panelAppearance(appearance)
         .onAppear { model.refresh() }
     }
@@ -160,123 +164,241 @@ struct ToolboxView: View {
             } else {
                 Text("Not available").foregroundStyle(.secondary)
             }
-            // Temperatures and fans together, below the modes. Click either row to expand its history chart.
-            if let s = model.sensors, s.hasTemperature || s.hasFans {
+            // Temperatures, fans, and battery power together, below the modes. Click any row to expand its history chart.
+            let battVoltageMV = model.sensors?.battVoltageMV ?? model.battery?.voltageMV
+            let battCurrentMA = model.sensors?.battCurrentMA ?? model.battery?.amperageMA
+            let hasBatteryPower = battVoltageMV != nil || battCurrentMA != nil
+            let hasTemp = model.sensors?.hasTemperature == true
+            let hasFans = model.sensors?.hasFans == true
+            if hasTemp || hasFans || hasBatteryPower {
                 PanelDivider()
-                if s.hasTemperature {
+                if let s = model.sensors, s.hasTemperature {
                     let parts = [
-                        s.mbTempC.map { "MB \($0)°C" },
+                        s.mbTempC.map { "\(L("MB")) \($0)°C" },
                         s.cpuTempC.map { "CPU \($0)°C" },
                         s.gpuTempC.flatMap { $0 > 0 ? "GPU \($0)°C" : nil }
                     ].compactMap { $0 }
-                    Button {
-                        withAnimation(.easeInOut(duration: 0.2)) { showTempChart.toggle() }
-                    } label: {
-                        PanelRow(title: "Temperature", symbol: "thermometer.medium", color: .red, bold: false) {
-                            HStack(spacing: 5) {
-                                Text(verbatim: parts.joined(separator: " · "))
-                                    .monospacedDigit()
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.8)
-                                Image(systemName: "chevron.down")
-                                    .font(.system(size: 9.5, weight: .semibold))
-                                    .foregroundStyle(.tertiary)
-                                    .rotationEffect(.degrees(showTempChart ? 180 : 0))
-                            }
-                        }
-                        .padding(.horizontal, 4)
-                        .padding(.vertical, 3)
-                        .background(
-                            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                .fill(Color.primary.opacity(hoveredTempRow ? 0.06 : 0))
-                        )
-                        .contentShape(Rectangle())
+                    let hasTempHistory = model.sensorHistory.contains {
+                        $0.mbTempC != nil || $0.cpuTempC != nil || $0.gpuTempC != nil
                     }
-                    .buttonStyle(.plain)
-                    .padding(.horizontal, -4)
-                    .onHover { hoveredTempRow = $0 }
+                    let tempChartHeight = SensorTrendChart.naturalHeight(hasData: hasTempHistory)
+                    let tempSlotFullHeight = Self.chartTopSpacing + tempChartHeight
+                    let tempProgress = expansion.progress(for: .temperature)
 
-                    if showTempChart {
-                        SensorTrendChart(
-                            series: [
-                                TrendSeries(
-                                    label: "MB",
-                                    color: .green,
-                                    values: model.sensorHistory.map { $0.mbTempC.map(Double.init) }
-                                ),
-                                TrendSeries(
-                                    label: "CPU",
-                                    color: .red,
-                                    values: model.sensorHistory.map { $0.cpuTempC.map(Double.init) }
-                                ),
-                                TrendSeries(
-                                    label: "GPU",
-                                    color: .orange,
-                                    values: model.sensorHistory.map { $0.gpuTempC.map(Double.init) }
-                                ),
-                            ],
-                            sampleSpanSeconds: model.historySpanSeconds,
-                            unitSuffix: "°C",
-                            minBaseline: 20,
-                            stepSize: 10
-                        )
-                        .transition(.opacity.combined(with: .move(edge: .top)))
+                    VStack(alignment: .leading, spacing: 0) {
+                        Button {
+                            expansion.toggle(.temperature, fullHeight: tempSlotFullHeight, reduceMotion: reduceMotion)
+                        } label: {
+                            PanelRow(title: "Temperature", symbol: "thermometer.medium", color: .red, bold: false) {
+                                HStack(spacing: 5) {
+                                    Text(verbatim: parts.joined(separator: " · "))
+                                        .monospacedDigit()
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.8)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                    Image(systemName: "chevron.down")
+                                        .font(.system(size: 9.5, weight: .semibold))
+                                        .foregroundStyle(.tertiary)
+                                        .rotationEffect(.degrees(180 * tempProgress))
+                                }
+                                .layoutPriority(1)
+                            }
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 3)
+                            .background(
+                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    .fill(Color.primary.opacity(hoveredTempRow ? 0.06 : 0))
+                            )
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.horizontal, -4)
+                        .onHover { hoveredTempRow = $0 }
+
+                        PanelDisclosureSlot(
+                            revealedHeight: expansion.renderedHeight(for: .temperature),
+                            progress: tempProgress,
+                            topSpacing: Self.chartTopSpacing,
+                            contentHeight: tempChartHeight
+                        ) {
+                            SensorTrendChart(
+                                series: [
+                                    TrendSeries(
+                                        label: L("MB"),
+                                        color: .green,
+                                        values: model.sensorHistory.map { $0.mbTempC.map(Double.init) }
+                                    ),
+                                    TrendSeries(
+                                        label: "CPU",
+                                        color: .red,
+                                        values: model.sensorHistory.map { $0.cpuTempC.map(Double.init) }
+                                    ),
+                                    TrendSeries(
+                                        label: "GPU",
+                                        color: .orange,
+                                        values: model.sensorHistory.map { $0.gpuTempC.map(Double.init) }
+                                    ),
+                                ],
+                                sampleSpanSeconds: model.historySpanSeconds,
+                                unitSuffix: "°C",
+                                minBaseline: 20,
+                                stepSize: 10
+                            )
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .onChange(of: tempSlotFullHeight) { newHeight in
+                        expansion.syncFullHeight(.temperature, fullHeight: newHeight, reduceMotion: reduceMotion)
                     }
                 }
-                if s.hasFans {
+                if let s = model.sensors, s.hasFans {
                     let fans = [
-                        s.fan1RPM.map { "FAN1 \(rpm($0))" },
-                        s.fan2RPM.map { "FAN2 \(rpm($0))" }
+                        s.fan1RPM.map { "\(L("FAN1")) \(rpm($0))" },
+                        s.fan2RPM.map { "\(L("FAN2")) \(rpm($0))" }
                     ].compactMap { $0 }
-                    Button {
-                        withAnimation(.easeInOut(duration: 0.2)) { showFanChart.toggle() }
-                    } label: {
-                        PanelRow(title: "Fans", symbol: "fan.fill", color: .teal, bold: false) {
-                            HStack(spacing: 5) {
-                                Text(verbatim: fans.joined(separator: " · "))
-                                    .monospacedDigit()
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.85)
-                                Image(systemName: "chevron.down")
-                                    .font(.system(size: 9.5, weight: .semibold))
-                                    .foregroundStyle(.tertiary)
-                                    .rotationEffect(.degrees(showFanChart ? 180 : 0))
-                            }
-                        }
-                        .padding(.horizontal, 4)
-                        .padding(.vertical, 3)
-                        .background(
-                            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                .fill(Color.primary.opacity(hoveredFanRow ? 0.06 : 0))
-                        )
-                        .contentShape(Rectangle())
+                    let hasFanHistory = model.sensorHistory.contains {
+                        $0.fan1RPM != nil || $0.fan2RPM != nil
                     }
-                    .buttonStyle(.plain)
-                    .padding(.horizontal, -4)
-                    .onHover { hoveredFanRow = $0 }
+                    let fanChartHeight = SensorTrendChart.naturalHeight(hasData: hasFanHistory)
+                    let fanSlotFullHeight = Self.chartTopSpacing + fanChartHeight
+                    let fanProgress = expansion.progress(for: .fans)
 
-                    if showFanChart {
-                        SensorTrendChart(
-                            series: [
-                                TrendSeries(
-                                    label: "FAN1",
-                                    color: .teal,
-                                    values: model.sensorHistory.map { $0.fan1RPM.map(Double.init) }
-                                ),
-                                TrendSeries(
-                                    label: "FAN2",
-                                    color: .blue,
-                                    values: model.sensorHistory.map { $0.fan2RPM.map(Double.init) }
-                                ),
-                            ],
-                            sampleSpanSeconds: model.historySpanSeconds,
-                            unitSuffix: "",
-                            minBaseline: 0,
-                            stepSize: 1000
-                        )
-                        .transition(.opacity.combined(with: .move(edge: .top)))
+                    VStack(alignment: .leading, spacing: 0) {
+                        Button {
+                            expansion.toggle(.fans, fullHeight: fanSlotFullHeight, reduceMotion: reduceMotion)
+                        } label: {
+                            PanelRow(title: "Fans", symbol: "fan.fill", color: .teal, bold: false) {
+                                HStack(spacing: 5) {
+                                    Text(verbatim: fans.joined(separator: " · "))
+                                        .monospacedDigit()
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.85)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                    Image(systemName: "chevron.down")
+                                        .font(.system(size: 9.5, weight: .semibold))
+                                        .foregroundStyle(.tertiary)
+                                        .rotationEffect(.degrees(180 * fanProgress))
+                                }
+                                .layoutPriority(1)
+                            }
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 3)
+                            .background(
+                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    .fill(Color.primary.opacity(hoveredFanRow ? 0.06 : 0))
+                            )
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.horizontal, -4)
+                        .onHover { hoveredFanRow = $0 }
+
+                        PanelDisclosureSlot(
+                            revealedHeight: expansion.renderedHeight(for: .fans),
+                            progress: fanProgress,
+                            topSpacing: Self.chartTopSpacing,
+                            contentHeight: fanChartHeight
+                        ) {
+                            SensorTrendChart(
+                                series: [
+                                    TrendSeries(
+                                        label: L("FAN1"),
+                                        color: .teal,
+                                        values: model.sensorHistory.map { $0.fan1RPM.map(Double.init) }
+                                    ),
+                                    TrendSeries(
+                                        label: L("FAN2"),
+                                        color: .blue,
+                                        values: model.sensorHistory.map { $0.fan2RPM.map(Double.init) }
+                                    ),
+                                ],
+                                sampleSpanSeconds: model.historySpanSeconds,
+                                unitSuffix: "",
+                                minBaseline: 0,
+                                stepSize: 1000
+                            )
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .onChange(of: fanSlotFullHeight) { newHeight in
+                        expansion.syncFullHeight(.fans, fullHeight: newHeight, reduceMotion: reduceMotion)
+                    }
+                }
+                if hasBatteryPower {
+                    let battParts = [
+                        battVoltageMV.map { L("Voltage %@", String(format: "%.2f V", Double($0) / 1000.0)) },
+                        battCurrentMA.map { L("Current %@", ($0 > 0 ? "+\($0)" : "\($0)") + " mA") }
+                    ].compactMap { $0 }
+                    let hasBattHistory = model.sensorHistory.contains {
+                        $0.battVoltageMV != nil || $0.battCurrentMA != nil
+                    }
+                    let battChartHeight = SensorTrendChart.naturalHeight(hasData: hasBattHistory)
+                    let battSlotFullHeight = Self.chartTopSpacing + battChartHeight
+                    let battProgress = expansion.progress(for: .battery)
+
+                    VStack(alignment: .leading, spacing: 0) {
+                        Button {
+                            expansion.toggle(.battery, fullHeight: battSlotFullHeight, reduceMotion: reduceMotion)
+                        } label: {
+                            PanelRow(title: "Battery", symbol: "battery.100.bolt", color: .green, bold: false) {
+                                HStack(spacing: 5) {
+                                    Text(verbatim: battParts.joined(separator: " · "))
+                                        .monospacedDigit()
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.8)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                    Image(systemName: "chevron.down")
+                                        .font(.system(size: 9.5, weight: .semibold))
+                                        .foregroundStyle(.tertiary)
+                                        .rotationEffect(.degrees(180 * battProgress))
+                                }
+                                .layoutPriority(1)
+                            }
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 3)
+                            .background(
+                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    .fill(Color.primary.opacity(hoveredBatteryRow ? 0.06 : 0))
+                            )
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.horizontal, -4)
+                        .onHover { hoveredBatteryRow = $0 }
+
+                        PanelDisclosureSlot(
+                            revealedHeight: expansion.renderedHeight(for: .battery),
+                            progress: battProgress,
+                            topSpacing: Self.chartTopSpacing,
+                            contentHeight: battChartHeight
+                        ) {
+                            SensorTrendChart(
+                                primarySeries: [
+                                    TrendSeries(
+                                        label: L("Volt"),
+                                        color: .green,
+                                        values: model.sensorHistory.map { $0.battVoltageMV.map { Double($0) / 1000.0 } }
+                                    ),
+                                ],
+                                primaryAxis: TrendAxis(unitSuffix: "V", minBaseline: 0, stepSize: 0.5, decimals: 1),
+                                secondarySeries: [
+                                    TrendSeries(
+                                        label: L("Amp"),
+                                        color: .orange,
+                                        values: model.sensorHistory.map { $0.battCurrentMA.map(Double.init) }
+                                    ),
+                                ],
+                                secondaryAxis: TrendAxis(unitSuffix: "mA", minBaseline: nil, stepSize: 500, decimals: 0, showSign: true),
+                                sampleSpanSeconds: model.historySpanSeconds
+                            )
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .onChange(of: battSlotFullHeight) { newHeight in
+                        expansion.syncFullHeight(.battery, fullHeight: newHeight, reduceMotion: reduceMotion)
                     }
                 }
             }

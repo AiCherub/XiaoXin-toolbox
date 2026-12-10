@@ -1,7 +1,7 @@
 import SwiftUI
 import ThinkBookKit
 
-/// A single timestamped sensor reading used to render inline temperature and fan trend charts.
+/// A single timestamped sensor reading used to render inline temperature, fan, and battery trend charts.
 struct SensorSample: Identifiable, Sendable {
     let id = UUID()
     let time: Date
@@ -10,6 +10,8 @@ struct SensorSample: Identifiable, Sendable {
     let gpuTempC: Int?
     let fan1RPM: Int?
     let fan2RPM: Int?
+    let battVoltageMV: Int?
+    let battCurrentMA: Int?
 }
 
 struct TrendSeries {
@@ -18,13 +20,89 @@ struct TrendSeries {
     let values: [Double?]
 }
 
-/// Compact glass-styled multi-series trend chart rendered inline under the Temperature or Fans row.
-struct SensorTrendChart: View {
-    let series: [TrendSeries]
-    let sampleSpanSeconds: Int
+struct TrendAxis {
     let unitSuffix: String
     let minBaseline: Double?
     let stepSize: Double
+    let decimals: Int
+    let showSign: Bool
+
+    init(unitSuffix: String, minBaseline: Double? = nil, stepSize: Double, decimals: Int = 0, showSign: Bool = false) {
+        self.unitSuffix = unitSuffix
+        self.minBaseline = minBaseline
+        self.stepSize = stepSize
+        self.decimals = decimals
+        self.showSign = showSign
+    }
+
+    func bounds(for series: [TrendSeries]) -> (min: Double, max: Double) {
+        let all = series.flatMap { $0.values.compactMap { $0 } }
+        guard let lo = all.min(), let hi = all.max() else {
+            let base = minBaseline ?? 0
+            return (base, base + stepSize * 2)
+        }
+        var lower = floor((lo - stepSize * 0.4) / stepSize) * stepSize
+        if let base = minBaseline {
+            lower = max(base, lower)
+        }
+        var upper = ceil((hi + stepSize * 0.4) / stepSize) * stepSize
+        if upper - lower < stepSize * 2 {
+            let pad = (stepSize * 2 - (upper - lower)) / 2
+            lower = floor((lower - pad) / stepSize) * stepSize
+            if let base = minBaseline {
+                lower = max(base, lower)
+            }
+            upper = lower + stepSize * 2
+        }
+        return (lower, upper)
+    }
+
+    func formatTick(_ v: Double) -> String {
+        let value = abs(v) < 1e-6 ? 0.0 : v
+        let prefix = (showSign && value > 0) ? "+" : ""
+        if decimals > 0 {
+            return String(format: "%@%.\(decimals)f%@", prefix, value, unitSuffix)
+        }
+        return "\(prefix)\(Int(value.rounded()))\(unitSuffix)"
+    }
+}
+
+/// Compact glass-styled multi-series trend chart rendered inline under Temperature, Fans, or Battery.
+/// Supports a single right-hand Y-axis, or dual left/right Y-axes when `secondaryAxis` is provided.
+struct SensorTrendChart: View {
+    static let legendHeight: CGFloat = 14
+    static let chartBodyHeight: CGFloat = 82
+    static let emptyBodyHeight: CGFloat = 54
+    static let contentSpacing: CGFloat = 6
+    static let verticalPadding: CGFloat = 8
+
+    static func naturalHeight(hasData: Bool) -> CGFloat {
+        verticalPadding * 2 + legendHeight + contentSpacing + (hasData ? chartBodyHeight : emptyBodyHeight)
+    }
+
+    let series: [TrendSeries]
+    let secondarySeries: [TrendSeries]
+    let sampleSpanSeconds: Int
+    let primaryAxis: TrendAxis
+    let secondaryAxis: TrendAxis?
+
+    init(series: [TrendSeries], sampleSpanSeconds: Int, unitSuffix: String, minBaseline: Double?, stepSize: Double) {
+        self.series = series
+        self.secondarySeries = []
+        self.sampleSpanSeconds = sampleSpanSeconds
+        self.primaryAxis = TrendAxis(unitSuffix: unitSuffix, minBaseline: minBaseline, stepSize: stepSize)
+        self.secondaryAxis = nil
+    }
+
+    init(primarySeries: [TrendSeries], primaryAxis: TrendAxis,
+         secondarySeries: [TrendSeries], secondaryAxis: TrendAxis,
+         sampleSpanSeconds: Int) {
+        self.series = primarySeries
+        self.secondarySeries = secondarySeries
+        self.sampleSpanSeconds = sampleSpanSeconds
+        self.primaryAxis = primaryAxis
+        self.secondaryAxis = secondaryAxis
+    }
 
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -37,31 +115,44 @@ struct SensorTrendChart: View {
             ? Color.black.opacity(reduceTransparency ? 0.35 : 0.22)
             : Color.black.opacity(reduceTransparency ? 0.06 : 0.04)
 
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: Self.contentSpacing) {
             legendHeader
+                .frame(height: Self.legendHeight)
             if hasEnoughData {
                 chartBody(ink: ink)
-                    .frame(height: 82)
+                    .frame(height: Self.chartBodyHeight)
             } else {
                 Text("Collecting history…")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, minHeight: 54, alignment: .center)
+                    .frame(maxWidth: .infinity, minHeight: Self.emptyBodyHeight, maxHeight: Self.emptyBodyHeight, alignment: .center)
             }
         }
         .padding(.horizontal, 10)
-        .padding(.vertical, 8)
+        .padding(.vertical, Self.verticalPadding)
         .background(shape.fill(wellFill))
         .overlay(shape.strokeBorder(ink(dark ? 0.10 : 0.07), lineWidth: 0.5))
     }
 
-    private var hasEnoughData: Bool {
+    private var allSeries: [TrendSeries] {
+        series + secondarySeries
+    }
+
+    private var primaryHasData: Bool {
         series.contains { s in s.values.contains(where: { $0 != nil }) }
+    }
+
+    private var secondaryHasData: Bool {
+        secondarySeries.contains { s in s.values.contains(where: { $0 != nil }) }
+    }
+
+    private var hasEnoughData: Bool {
+        primaryHasData || secondaryHasData
     }
 
     private var legendHeader: some View {
         HStack(spacing: 8) {
-            ForEach(Array(series.enumerated()), id: \.offset) { _, s in
+            ForEach(Array(allSeries.enumerated()), id: \.offset) { _, s in
                 if s.values.contains(where: { $0 != nil }) {
                     HStack(spacing: 4) {
                         Circle()
@@ -70,6 +161,7 @@ struct SensorTrendChart: View {
                         Text(verbatim: s.label)
                             .font(.caption2.weight(.medium))
                             .foregroundStyle(.secondary)
+                            .lineLimit(1)
                     }
                 }
             }
@@ -79,6 +171,7 @@ struct SensorTrendChart: View {
                     .font(.caption2)
                     .monospacedDigit()
                     .foregroundStyle(.tertiary)
+                    .lineLimit(1)
             }
         }
     }
@@ -91,31 +184,30 @@ struct SensorTrendChart: View {
         return L("Last %ld s", sampleSpanSeconds)
     }
 
-    private var yBounds: (min: Double, max: Double) {
-        let all = series.flatMap { $0.values.compactMap { $0 } }
-        guard let lo = all.min(), let hi = all.max() else {
-            return (minBaseline ?? 0, (minBaseline ?? 0) + stepSize * 2)
+    private func axisLabels(axis: TrendAxis, bounds: (min: Double, max: Double), alignment: HorizontalAlignment) -> some View {
+        let mid = (bounds.min + bounds.max) / 2.0
+        return VStack(alignment: alignment, spacing: 0) {
+            Text(verbatim: axis.formatTick(bounds.max))
+            Spacer(minLength: 0)
+            Text(verbatim: axis.formatTick(mid))
+            Spacer(minLength: 0)
+            Text(verbatim: axis.formatTick(bounds.min))
         }
-        var lower = floor((lo - stepSize * 0.4) / stepSize) * stepSize
-        if let base = minBaseline {
-            lower = max(base, lower)
-        }
-        var upper = ceil((hi + stepSize * 0.4) / stepSize) * stepSize
-        if upper - lower < stepSize * 2 {
-            upper = lower + stepSize * 2
-        }
-        return (lower, upper)
-    }
-
-    private func formatTick(_ v: Double) -> String {
-        "\(Int(v.rounded()))\(unitSuffix)"
+        .font(.system(size: 9.5).monospacedDigit())
+        .foregroundStyle(.secondary)
+        .fixedSize(horizontal: true, vertical: false)
     }
 
     private func chartBody(ink: PanelInk) -> some View {
-        let bounds = yBounds
-        let mid = (bounds.min + bounds.max) / 2.0
+        let primaryBounds = primaryAxis.bounds(for: series)
+        let secBounds = secondaryAxis?.bounds(for: secondarySeries)
+        let isDualAxis = secondaryAxis != nil
 
         return HStack(spacing: 6) {
+            if isDualAxis && primaryHasData {
+                axisLabels(axis: primaryAxis, bounds: primaryBounds, alignment: .leading)
+            }
+
             Canvas { ctx, size in
                 guard size.width > 4, size.height > 4 else { return }
                 let padTop: CGFloat = 4
@@ -133,78 +225,81 @@ struct SensorTrendChart: View {
                                style: StrokeStyle(lineWidth: 0.5, dash: frac == 0.5 ? [3, 3] : []))
                 }
 
-                let count = series.map { $0.values.count }.max() ?? 0
+                let count = allSeries.map { $0.values.count }.max() ?? 0
                 guard count > 0 else { return }
 
-                func point(index: Int, value: Double) -> CGPoint {
-                    let x: CGFloat = count == 1
-                        ? plotW - 3
-                        : plotW * CGFloat(index) / CGFloat(max(1, count - 1))
-                    let norm = (value - bounds.min) / max(1e-6, bounds.max - bounds.min)
-                    let clamped = min(max(norm, 0), 1)
-                    let y = padTop + plotH * (1 - clamped)
-                    return CGPoint(x: x, y: y)
+                func drawGroup(_ group: [TrendSeries], bounds: (min: Double, max: Double)) {
+                    func point(index: Int, value: Double) -> CGPoint {
+                        let x: CGFloat = count == 1
+                            ? plotW - 3
+                            : plotW * CGFloat(index) / CGFloat(max(1, count - 1))
+                        let norm = (value - bounds.min) / max(1e-6, bounds.max - bounds.min)
+                        let clamped = min(max(norm, 0), 1)
+                        let y = padTop + plotH * (1 - clamped)
+                        return CGPoint(x: x, y: y)
+                    }
+
+                    for s in group {
+                        // Build contiguous segments so missing readings don't bridge falsely.
+                        var segments: [[CGPoint]] = []
+                        var cur: [CGPoint] = []
+                        for (idx, maybeVal) in s.values.enumerated() {
+                            if let v = maybeVal {
+                                cur.append(point(index: idx, value: v))
+                            } else if !cur.isEmpty {
+                                segments.append(cur)
+                                cur = []
+                            }
+                        }
+                        if !cur.isEmpty { segments.append(cur) }
+
+                        for seg in segments {
+                            if seg.count == 1 {
+                                let pt = seg[0]
+                                let dot = Path(ellipseIn: CGRect(x: pt.x - 2.5, y: pt.y - 2.5, width: 5, height: 5))
+                                ctx.fill(dot, with: .color(s.color))
+                                continue
+                            }
+
+                            let line = smoothPath(points: seg)
+                            // Subtle gradient area fill underneath each curve.
+                            var area = line
+                            if let last = seg.last, let first = seg.first {
+                                area.addLine(to: CGPoint(x: last.x, y: padTop + plotH))
+                                area.addLine(to: CGPoint(x: first.x, y: padTop + plotH))
+                                area.closeSubpath()
+                                ctx.fill(area, with: .linearGradient(
+                                    Gradient(colors: [s.color.opacity(scheme == .dark ? 0.18 : 0.14), s.color.opacity(0.0)]),
+                                    startPoint: CGPoint(x: 0, y: padTop),
+                                    endPoint: CGPoint(x: 0, y: padTop + plotH)
+                                ))
+                            }
+
+                            ctx.stroke(line, with: .color(s.color),
+                                       style: StrokeStyle(lineWidth: 1.6, lineCap: .round, lineJoin: .round))
+
+                            // Highlight latest sample point.
+                            if let last = seg.last {
+                                let dot = Path(ellipseIn: CGRect(x: last.x - 2.2, y: last.y - 2.2, width: 4.4, height: 4.4))
+                                ctx.fill(dot, with: .color(s.color))
+                            }
+                        }
+                    }
                 }
 
-                for s in series {
-                    // Build contiguous segments so missing readings don't bridge falsely.
-                    var segments: [[CGPoint]] = []
-                    var cur: [CGPoint] = []
-                    for (idx, maybeVal) in s.values.enumerated() {
-                        if let v = maybeVal {
-                            cur.append(point(index: idx, value: v))
-                        } else if !cur.isEmpty {
-                            segments.append(cur)
-                            cur = []
-                        }
-                    }
-                    if !cur.isEmpty { segments.append(cur) }
-
-                    for seg in segments {
-                        if seg.count == 1 {
-                            let pt = seg[0]
-                            let dot = Path(ellipseIn: CGRect(x: pt.x - 2.5, y: pt.y - 2.5, width: 5, height: 5))
-                            ctx.fill(dot, with: .color(s.color))
-                            continue
-                        }
-
-                        let line = smoothPath(points: seg)
-                        // Subtle gradient area fill underneath each curve.
-                        var area = line
-                        if let last = seg.last, let first = seg.first {
-                            area.addLine(to: CGPoint(x: last.x, y: padTop + plotH))
-                            area.addLine(to: CGPoint(x: first.x, y: padTop + plotH))
-                            area.closeSubpath()
-                            ctx.fill(area, with: .linearGradient(
-                                Gradient(colors: [s.color.opacity(scheme == .dark ? 0.18 : 0.14), s.color.opacity(0.0)]),
-                                startPoint: CGPoint(x: 0, y: padTop),
-                                endPoint: CGPoint(x: 0, y: padTop + plotH)
-                            ))
-                        }
-
-                        ctx.stroke(line, with: .color(s.color),
-                                   style: StrokeStyle(lineWidth: 1.6, lineCap: .round, lineJoin: .round))
-
-                        // Highlight latest sample point.
-                        if let last = seg.last {
-                            let dot = Path(ellipseIn: CGRect(x: last.x - 2.2, y: last.y - 2.2, width: 4.4, height: 4.4))
-                            ctx.fill(dot, with: .color(s.color))
-                        }
-                    }
+                drawGroup(series, bounds: primaryBounds)
+                if let secBounds {
+                    drawGroup(secondarySeries, bounds: secBounds)
                 }
             }
 
-            // Compact right-hand Y-axis labels.
-            VStack(alignment: .trailing, spacing: 0) {
-                Text(verbatim: formatTick(bounds.max))
-                Spacer(minLength: 0)
-                Text(verbatim: formatTick(mid))
-                Spacer(minLength: 0)
-                Text(verbatim: formatTick(bounds.min))
+            if let secondaryAxis, let secBounds {
+                if secondaryHasData {
+                    axisLabels(axis: secondaryAxis, bounds: secBounds, alignment: .trailing)
+                }
+            } else {
+                axisLabels(axis: primaryAxis, bounds: primaryBounds, alignment: .trailing)
             }
-            .font(.system(size: 9.5).monospacedDigit())
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: true, vertical: false)
         }
     }
 

@@ -50,7 +50,7 @@
 "Rapid charge" = "快速充电";
 "Re-apply power mode at launch" = "启动时重新应用性能模式";
 "Sound" = "声音";
-"Speaker tuning" = "扬声器调校";
+"Speaker tuning" = "杜比音效";
 "Speakers" = "扬声器";
 "Stops charging at about 60% to extend battery life" = "电量约 60% 时停止充电，延长电池寿命";
 "System Audio Recording is not allowed for this version of the app. Click Ask Again, then Allow. (If the switch in System Settings already looks on, it belongs to an older version.)" = "此版本的应用未获准“系统音频录制”。请点击“重新请求”，然后点击“允许”。（如果“系统设置”中的开关看起来已打开，那是属于旧版本的。）";
@@ -181,6 +181,13 @@
 "Manufacture date" = "制造日期";
 "Voltage" = "电池电压";
 "Current" = "电池电流";
+"Voltage %@" = "电压 %@";
+"Current %@" = "电流 %@";
+"Volt" = "电压";
+"Amp" = "电流";
+"MB" = "主板";
+"FAN1" = "风扇1";
+"FAN2" = "风扇2";
 "Charger IC temp" = "充电IC温度";
 "Collecting history…" = "正在采集趋势数据…";
 "Last %ld min" = "近 %ld 分钟";

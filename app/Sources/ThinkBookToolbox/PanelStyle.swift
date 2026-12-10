@@ -176,6 +176,7 @@ struct PanelRow<Trailing: View>: View {
                 Text(title).fontWeight(bold ? .semibold : .regular)
                 if let subtitle { Text(subtitle).font(.caption).foregroundStyle(.secondary) }
             }
+            .fixedSize(horizontal: subtitle == nil, vertical: false)
             Spacer(minLength: 8)
             trailing
         }
