@@ -74,10 +74,7 @@ struct ThinkBookToolboxApp: App {
             ToolboxView()
                 .environmentObject(model)
         } label: {
-            // Spoken label: the app's name plus the current power mode, not the symbol's name.
-            Image(systemName: model.state.performanceMode?.symbol ?? "laptopcomputer")
-                .accessibilityLabel(model.state.performanceMode.map { "XiaoXin Toolbox, " + $0.title }
-                                    ?? "XiaoXin Toolbox")
+            StatusBarLabel(model: model)
         }
         .menuBarExtraStyle(.window)
 

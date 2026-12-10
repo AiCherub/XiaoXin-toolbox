@@ -17,6 +17,9 @@ final class ToolboxModel: ObservableObject {
     @Published private(set) var networkHistory: [NetworkSample] = []
     /// False only while the system's interface counters can't be read at all.
     @Published private(set) var networkAvailable = false
+    /// CPU and GPU busy percentage, sampled once a second.
+    @Published private(set) var cpuUsage: Double?
+    @Published private(set) var gpuUsage: Double?
     @Published private(set) var machine = MachineInfo.read()
     @Published private(set) var driverError: String?
     @Published var lastError: String?
@@ -25,6 +28,12 @@ final class ToolboxModel: ObservableObject {
         didSet { UserDefaults.standard.set(reapplyPerformanceAtLaunch, forKey: "reapplyPerformance") }
     }
     @Published var launchAtLogin: Bool = SMAppService.mainApp.status == .enabled
+
+    /// Data shown to the right of the menu bar icon, in display order (Settings → Status Bar).
+    @Published var statusBarItems: [StatusBarItem] {
+        didSet { UserDefaults.standard.set(statusBarItems.map(\.rawValue), forKey: Self.statusBarItemsKey) }
+    }
+    private static let statusBarItemsKey = "statusBarItems"
 
     @Published private(set) var shortcuts: [ShortcutAction: ShortcutBinding] = [:]
     @Published private(set) var failedShortcuts: Set<ShortcutAction> = []
@@ -55,13 +64,14 @@ final class ToolboxModel: ObservableObject {
     static let fnQEvent: UInt32 = 0xF4
     private static let maxHistoryDuration: TimeInterval = 5 * 60
     private static let maxHistorySamples = 180
-    private var networkTimer: Timer?
+    private var fastTimer: Timer?
     private var lastNetwork: (counters: NetworkCounters, uptime: TimeInterval)?
     private static let maxNetworkHistoryDuration: TimeInterval = 5 * 60
     private static let maxNetworkSamples = 300
 
     init() {
         reapplyPerformanceAtLaunch = UserDefaults.standard.bool(forKey: "reapplyPerformance")
+        statusBarItems = Self.loadStatusBarItems()
         connect()
         lastExternalConnected = currentACConnected()
         if reapplyPerformanceAtLaunch,
@@ -73,7 +83,7 @@ final class ToolboxModel: ObservableObject {
         timer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.refresh() }
         }
-        startNetworkSampling()
+        startFastSampling()
         startHotkeyPopups()
         startCustomShortcuts()
         AudioMute.startMonitoring()
@@ -292,18 +302,25 @@ final class ToolboxModel: ObservableObject {
         return min(Int(Self.maxHistoryDuration), max(0, Int(last.time.timeIntervalSince(first.time).rounded())))
     }
 
-    // MARK: Network throughput
+    // MARK: Live rates (network, CPU, GPU)
 
-    /// Totals every interface's bytes once a second. The panel shows the live rate, and the
-    /// chart keeps the last 5 minutes even while the panel is closed.
-    private func startNetworkSampling() {
+    /// Samples the fast-changing readings once a second. The panel shows the live network rate,
+    /// and the chart keeps the last 5 minutes even while the panel is closed; the status bar
+    /// can also show the CPU and GPU load.
+    private func startFastSampling() {
         let t = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.sampleNetwork() }
+            Task { @MainActor in self?.sampleFastMetrics() }
         }
         t.tolerance = 0.1
         RunLoop.main.add(t, forMode: .common)   // keep sampling while the panel is in use
-        networkTimer = t
-        sampleNetwork()   // baseline for the first rate
+        fastTimer = t
+        sampleFastMetrics()   // baseline for the first rates
+    }
+
+    private func sampleFastMetrics() {
+        sampleNetwork()
+        cpuUsage = CPUUsage.sample()
+        gpuUsage = GPUUsage.read()
     }
 
     private func sampleNetwork() {
@@ -330,6 +347,52 @@ final class ToolboxModel: ObservableObject {
     var networkHistorySpanSeconds: Int {
         guard let first = networkHistory.first, let last = networkHistory.last else { return 0 }
         return min(Int(Self.maxNetworkHistoryDuration), max(0, Int(last.time.timeIntervalSince(first.time).rounded())))
+    }
+
+    // MARK: Status bar
+
+    /// No saved choice yet (first launch): show the battery level.
+    private static func loadStatusBarItems() -> [StatusBarItem] {
+        guard let raw = UserDefaults.standard.stringArray(forKey: statusBarItemsKey) else { return [.battery] }
+        // Keep the saved order; drop duplicates and anything no longer known.
+        var seen: Set<StatusBarItem> = []
+        return raw.compactMap { StatusBarItem(rawValue: $0) }.filter { seen.insert($0).inserted }
+    }
+
+    /// A newly enabled item goes to the end of the status bar text.
+    func setStatusBarItem(_ item: StatusBarItem, enabled: Bool) {
+        if enabled {
+            if !statusBarItems.contains(item) { statusBarItems.append(item) }
+        } else {
+            statusBarItems.removeAll { $0 == item }
+        }
+    }
+
+    func moveStatusBarItem(_ item: StatusBarItem, by offset: Int) {
+        guard let from = statusBarItems.firstIndex(of: item) else { return }
+        let to = from + offset
+        guard statusBarItems.indices.contains(to) else { return }
+        statusBarItems.swapAt(from, to)
+    }
+
+    /// Inserts or moves `item` to `insertionIndex` (slot index before removing `item`).
+    func insertOrMoveStatusBarItem(_ item: StatusBarItem, to insertionIndex: Int) {
+        var updated = statusBarItems
+        var target = max(0, min(insertionIndex, updated.count))
+        if let existing = updated.firstIndex(of: item) {
+            if existing == target || existing + 1 == target { return }
+            updated.remove(at: existing)
+            if existing < target { target -= 1 }
+            updated.insert(item, at: target)
+        } else {
+            updated.insert(item, at: target)
+        }
+        statusBarItems = updated
+    }
+
+    /// The text next to the menu bar icon; items without a reading right now are left out.
+    var statusBarText: String {
+        statusBarItems.compactMap { $0.text(in: self) }.joined(separator: " · ")
     }
 
     // MARK: Hotkey popups

@@ -199,3 +199,29 @@
 "Download" = "下载";
 "Upload %@" = "上传 %@";
 "Download %@" = "下载 %@";
+
+/* Status bar */
+"Status Bar" = "状态栏";
+"Preview" = "预览";
+"Available" = "可添加";
+"Drag items here to show in the status bar" = "拖拽下方条目到此处以在状态栏显示";
+"All items are shown in the status bar" = "所有条目均已添加到状态栏";
+"Drag items between Preview and Available to show or hide them. Drag within Preview to reorder." = "在“预览”与“可添加”之间拖拽条目以显示或隐藏，在预览栏内拖拽可调整顺序。";
+"Add to status bar" = "添加到状态栏";
+"Remove from status bar" = "从状态栏移除";
+"Move left" = "左移";
+"Move right" = "右移";
+"Battery level" = "电量";
+"Battery %@" = "电量 %@";
+"Mode %@" = "模式 %@";
+"CPU temperature" = "CPU 温度";
+"GPU temperature" = "GPU 温度";
+"Motherboard temperature" = "主板温度";
+"CPU usage" = "CPU 占用率";
+"GPU usage" = "GPU 占用率";
+"CPU usage %@" = "CPU 占用 %@";
+"GPU usage %@" = "GPU 占用 %@";
+"Fan 1 speed" = "风扇 1 转速";
+"Fan 2 speed" = "风扇 2 转速";
+"Upload rate" = "上传速率";
+"Download rate" = "下载速率";
