@@ -4,6 +4,10 @@
 
 适用于 **联想小新 Pro 13 2019 / 2020（Intel IML 版）**（OpenCore 黑苹果）的 macOS 版 Lenovo Vantage 替代工具，常驻菜单栏。
 
+<p align="center">
+  <img src="assets/screenshot.png" alt="XiaoXin Toolbox" width="360" />
+</p>
+
 > [!NOTE]
 > 本项目由原项目 [pandariayu/thinkbook-toolbox](https://github.com/pandariayu/thinkbook-toolbox) 修改而来，保留原项目链接与核心架构，并针对联想小新 Pro 13 2019 / 2020（Intel IML 版）补充了硬件快捷键事件适配、统一自定义快捷键以及 macOS 15 兼容性修复。
 

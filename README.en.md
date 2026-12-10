@@ -4,6 +4,10 @@
 
 A menu bar Lenovo Vantage replacement for **Lenovo XiaoXin Pro 13 2019 / 2020 (Intel IML)** running macOS through OpenCore.
 
+<p align="center">
+  <img src="assets/screenshot.png" alt="XiaoXin Toolbox" width="360" />
+</p>
+
 > [!NOTE]
 > This project is modified from [pandariayu/thinkbook-toolbox](https://github.com/pandariayu/thinkbook-toolbox). The original repository link and architecture are preserved, with added hardware hotkey event support for Lenovo XiaoXin Pro 13 2019 / 2020 (Intel IML), unified customizable shortcuts, and macOS 15 compatibility fixes.
 
