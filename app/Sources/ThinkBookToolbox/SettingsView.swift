@@ -784,8 +784,8 @@ private struct ShortcutsSettings: View {
 
                 HStack(spacing: 10) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Accessibility (Screen mirroring)")
-                        Text(accessibilityGranted ? L("Granted") : L("Required to open Control Center's Screen Mirroring menu"))
+                        Text("Accessibility (Screen mirroring & Refresh)")
+                        Text(accessibilityGranted ? L("Granted") : L("Required to open Control Center's Screen Mirroring menu and to send Command + R"))
                             .font(.caption)
                             .foregroundStyle(accessibilityGranted ? Color.secondary : Color.orange)
                     }
@@ -910,6 +910,7 @@ private struct ShortcutRow: View {
         switch action {
         case .cyclePowerMode: return .orange
         case .toggleMicMute: return .red
+        case .refresh: return .mint
         case .touchpadNotice: return .indigo
         case .airplaneMode: return .cyan
         case .openSettings: return .gray

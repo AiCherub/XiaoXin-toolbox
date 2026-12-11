@@ -52,6 +52,8 @@ final class ToolboxModel: ObservableObject {
     private var lastExternalConnected: Bool?
     private var suppressFnLockHUDUntil: Date = .distantPast
     private var suppressPerformanceHUDUntil: Date = .distantPast
+    /// Hotkey triggers are ignored until this time, so a synthetic ⌘R re-entering the hotkey path can't loop.
+    private var suppressShortcutTriggersUntil: Date = .distantPast
     private var delayedSyncWork: DispatchWorkItem?
     private var timer: Timer?
     private var hotkeyTimer: Timer?
@@ -489,6 +491,7 @@ final class ToolboxModel: ObservableObject {
     }
 
     func performShortcutAction(_ action: ShortcutAction) {
+        guard Date() >= suppressShortcutTriggersUntil else { return }
         switch action {
         case .cyclePowerMode:
             cyclePerformanceMode()
@@ -496,6 +499,13 @@ final class ToolboxModel: ObservableObject {
         case .toggleMicMute:
             if let muted = AudioMute.toggle(input: true) {
                 HUD.shared.show(.mic(muted: muted))
+            }
+
+        case .refresh:
+            // If refresh itself is bound to ⌘R, the synthetic press re-triggers the hotkey; drop that echo.
+            suppressShortcutTriggersUntil = Date().addingTimeInterval(0.3)
+            if !SystemActions.sendCommandR() {
+                HUD.shared.show(.accessibilityNeeded(title: action.title))
             }
 
         case .touchpadNotice:

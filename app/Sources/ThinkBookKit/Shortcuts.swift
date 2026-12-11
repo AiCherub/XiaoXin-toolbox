@@ -6,6 +6,7 @@ import Carbon.HIToolbox
 public enum ShortcutAction: String, CaseIterable, Identifiable, Codable, Sendable {
     case cyclePowerMode
     case toggleMicMute
+    case refresh
     case touchpadNotice
     case airplaneMode
     case openSettings
@@ -19,6 +20,7 @@ public enum ShortcutAction: String, CaseIterable, Identifiable, Codable, Sendabl
         switch self {
         case .cyclePowerMode: return L("Cycle power mode")
         case .toggleMicMute: return L("Microphone mute")
+        case .refresh: return L("Refresh")
         case .touchpadNotice: return L("Touchpad popup")
         case .airplaneMode: return L("Airplane mode")
         case .openSettings: return L("Open System Settings")
@@ -32,6 +34,7 @@ public enum ShortcutAction: String, CaseIterable, Identifiable, Codable, Sendabl
         switch self {
         case .cyclePowerMode: return L("Cycle through Battery Saving, Intelligent Cooling and Extreme Performance")
         case .toggleMicMute: return L("Toggle microphone mute and show popup")
+        case .refresh: return L("Simulate Command + R")
         case .touchpadNotice: return L("Show touchpad enabled/disabled popup only")
         case .airplaneMode: return L("Toggle Wi-Fi & Bluetooth and show popup")
         case .openSettings: return L("Open macOS System Settings")
@@ -45,6 +48,7 @@ public enum ShortcutAction: String, CaseIterable, Identifiable, Codable, Sendabl
         switch self {
         case .cyclePowerMode: return "gauge.with.dots.needle.67percent"
         case .toggleMicMute: return "mic.slash.fill"
+        case .refresh: return "arrow.clockwise"
         case .touchpadNotice: return "hand.raised.slash.fill"
         case .airplaneMode: return "airplane"
         case .openSettings: return "gearshape.fill"
@@ -98,6 +102,7 @@ public enum ShortcutBinding: Codable, Equatable, Hashable, Sendable {
     public static let lenovoVPCDefaults: [ShortcutAction: ShortcutBinding] = [
         .cyclePowerMode: .vpcBit(bit: 0, data: 0x01),
         .toggleMicMute: .vpcBit(bit: 8, data: nil),
+        .refresh: .key(keyCode: UInt16(kVK_F5), modifiers: 0),
         .touchpadNotice: .vpcBit(bit: 5, data: nil),
         .airplaneMode: .vpcBit(bit: 13, data: nil),
         .openSettings: .key(keyCode: UInt16(kVK_ANSI_I), modifiers: UInt32(controlKey)),

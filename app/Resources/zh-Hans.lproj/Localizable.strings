@@ -137,6 +137,8 @@
 "Cycle through Battery Saving, Intelligent Cooling and Extreme Performance" = "在电池节能、智能散热和极致性能之间轮换";
 "Microphone mute" = "麦克风静音";
 "Toggle microphone mute and show popup" = "切换麦克风静音并显示浮窗提示";
+"Refresh" = "刷新";
+"Simulate Command + R" = "等同于按下 Command + R";
 "Touchpad popup" = "触摸板状态提示";
 "Show touchpad enabled/disabled popup only" = "仅显示触摸板启用/禁用浮窗提示";
 "Airplane mode" = "飞行模式";
@@ -153,9 +155,9 @@
 "Disabled" = "已禁用";
 "Enabled" = "已启用";
 "Needs Accessibility permission" = "需要辅助功能权限";
-"Accessibility (Screen mirroring)" = "辅助功能权限（用于屏幕镜像）";
+"Accessibility (Screen mirroring & Refresh)" = "辅助功能权限（用于屏幕镜像与刷新）";
 "Granted" = "已授权";
-"Required to open Control Center's Screen Mirroring menu" = "需要授权后才能弹出控制中心中的「屏幕镜像」菜单";
+"Required to open Control Center's Screen Mirroring menu and to send Command + R" = "需要授权后才能弹出控制中心中的「屏幕镜像」菜单，以及为「刷新」发送 Command + R";
 "Grant…" = "请求授权…";
 "Clear All Shortcuts" = "清除全部快捷键";
 "Record" = "录入";

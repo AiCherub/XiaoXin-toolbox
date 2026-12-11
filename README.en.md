@@ -53,7 +53,7 @@ Your macOS account must be an administrator.
 
 - **Custom status bar:** Open Settings (`⌘,`) → **Status Bar** and drag (or double-click / right-click) metrics to show, hide, or reorder readings next to the menu bar icon.
 - **Custom shortcuts:** Open Settings (`⌘,`) → **Shortcuts**, click **Record** next to any action, and press a key, combo, or top-row hardware key (or click **Load XiaoXin Defaults**).
-- **Accessibility permission:** Standard shortcuts and hardware hotkeys do **not** require Accessibility; it is only needed if you use the **Screen mirroring** shortcut to open Control Center's Screen Mirroring menu.
+- **Accessibility permission:** Standard shortcuts and hardware hotkeys do **not** require Accessibility; it is only needed if you use the **Screen mirroring** shortcut to open Control Center's Screen Mirroring menu, or the **Refresh** shortcut to send Command + R.
 - **Bluetooth permission:** Requested once when toggling Bluetooth via **Airplane mode**.
 - **System Audio Recording permission:** Required on macOS 14.2+ when enabling **Speaker tuning**; audio is processed live and never recorded or saved.
 - **Widget:** Right-click the desktop → *Edit Widgets…* → search *XiaoXin* (keep the menu bar app running; macOS 14+).

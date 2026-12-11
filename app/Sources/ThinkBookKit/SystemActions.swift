@@ -1,11 +1,12 @@
 import Foundation
 import AppKit
 import ApplicationServices
+import Carbon.HIToolbox
 import CoreWLAN
 import Darwin
 
 /// System-level actions triggered by ThinkBook Toolbox shortcuts:
-/// Open System Settings, Lock Screen, Control Center Screen Mirroring, and Airplane Mode.
+/// Open System Settings, Lock Screen, Control Center Screen Mirroring, Refresh (⌘R), and Airplane Mode.
 public enum SystemActions {
 
     // MARK: - Accessibility
@@ -59,6 +60,29 @@ public enum SystemActions {
             p.arguments = ["-suspend"]
             try? p.run()
         }
+    }
+
+    // MARK: - Refresh (⌘R)
+
+    /// Sends a synthetic ⌘R key press to the frontmost app (same as pressing Command + R).
+    /// Returns `false` if Accessibility permission is not yet granted.
+    @discardableResult
+    public static func sendCommandR() -> Bool {
+        guard AXIsProcessTrusted() else {
+            _ = requestAccessibilityPermission()
+            return false
+        }
+        let source = CGEventSource(stateID: .hidSystemState)
+        let keyCode = CGKeyCode(kVK_ANSI_R)
+        guard let keyDown = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: true),
+              let keyUp = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: false) else {
+            return false
+        }
+        keyDown.flags = .maskCommand
+        keyUp.flags = .maskCommand
+        keyDown.post(tap: .cghidEventTap)
+        keyUp.post(tap: .cghidEventTap)
+        return true
     }
 
     // MARK: - Control Center Screen Mirroring
