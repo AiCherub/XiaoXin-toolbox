@@ -19,9 +19,10 @@ A menu bar Lenovo Vantage replacement for **Lenovo XiaoXin Pro 13 2019 / 2020 (I
   - Added 4 live telemetry rows below the power card: **Temperature** (MB / CPU / GPU), **Fans** (`FAN1` / `FAN2`), **Battery** (voltage / current), and **Network**
   - Click any row to smoothly expand/collapse a rolling **5-minute** trend chart
 - **Unified customizable shortcuts & system actions (Settings → Shortcuts):**
-  - Record single keys, modifier combos, media keys, or Lenovo VPC / WMI hardware events for 8 actions:
+  - Record single keys, modifier combos, media keys, or Lenovo VPC / WMI hardware events for 9 actions:
     - **Cycle power mode:** Cycle through Battery Saving, Intelligent Cooling, and Extreme Performance
     - **Microphone mute:** Exclusive CoreAudio `HogMode` muting for injected built-in microphones so already-running call/meeting apps are genuinely silenced, releasing and restoring cleanly on unmute or quit
+    - **Refresh:** Send Command + R to the frontmost app, same as pressing `⌘R`
     - **Touchpad popup:** Reads the real hardware state via `VPCR(0x1B)` and displays an enabled/disabled HUD popup
     - **Airplane mode:** Toggle Wi-Fi and Bluetooth together with a HUD popup
     - **Open System Settings:** Launch macOS System Settings
